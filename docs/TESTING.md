@@ -325,7 +325,7 @@ scripts/client-smoke.sh fabric
   RESULT PASS
   OK: neoforge client smoke test passed, screenshots in build/client-smoke/neoforge
   ```
-- The screenshots still need a look from a human after visual changes: the checks catch missing textures and errors,
+- The screenshots still need a visual review after visual changes: the checks catch missing textures and errors,
   not wrong colors or misplaced previews. `docs/MANUAL_VALIDATION.md` records the last review.
 - To change the scenario: steps are chained in `ClientSmokeTest` (`run`, `sleep`, `await` with a timeout, `async` for
   work on the server thread). Inputs go through the real key mappings (`KeyMapping.click`), server state is set on the

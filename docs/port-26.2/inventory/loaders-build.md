@@ -2,7 +2,7 @@
 
 Scope: NeoForge (21.1 -> 26.2) and Fabric (Loader, API, Loom) API changes that hit Capsule's loader glue, the
 build, CI, publishing and the scripts. Vanilla API changes (rendering, item models JSON, recipes, gametest helpers,
-`ResourceLocation`→`Identifier` everywhere, etc.) belong to the other agents. Where loader code and vanilla code meet,
+`ResourceLocation`→`Identifier` everywhere, etc.) belong to the other inventories. Where loader code and vanilla code meet,
 this file names the contract and leaves the vanilla body to them.
 
 How this was checked (late Nov 2026): maven metadata of NeoForged, Fabric, Parchment, BlameJared, Shedaniel, Terraformers,
@@ -121,7 +121,7 @@ No change is needed. The `modrinth()` helper already queries `game_versions=[min
   - `RenderType.create`: the 26.2 signature is
     `public net.minecraft.client.renderer.rendertype.RenderType create(Ljava/lang/String;Lnet/minecraft/client/renderer/rendertype/RenderSetup;)Lnet/minecraft/client/renderer/rendertype/RenderType;`.
     NeoForge's own AT makes it public, and so does Fabric API's transitive class tweaker. Keep an AT line with this
-    exact signature only if the ported `common` code still calls `RenderType.create` (rendering agent's call). Delete the
+    exact signature only if the ported `common` code still calls `RenderType.create` (a rendering decision). Delete the
     `RenderType$CompositeState` line (that class no longer exists in that form; RenderSetup replaces it).
 
 ### 2.7 `neoforge/build.gradle`
@@ -239,7 +239,7 @@ or (b) keep the sources outside compilation until EMI ports. (a) is recommended.
   transitive class tweaker already opens `net/minecraft/client/renderer/rendertype/RenderType create (Ljava/lang/String;Lnet/minecraft/client/renderer/rendertype/RenderSetup;)…`.
 - Delete line 6 (`BlockEntityType$BlockEntitySupplier`), which is public in 26.2.
 - Delete line 7 (`ItemProperties PROPERTIES`). `ItemProperties` no longer exists (1.21.4 item models).
-- The file ends up holding only the header plus comments. Leave it in place: the rendering agent may need entries. Or
+- The file ends up holding only the header plus comments. Leave it in place: the rendering work may need entries. Or
   delete it together with `accessWidenerPath` and the `"accessWidener"` key.
 
 ### 2.13 `fabric/src/main/resources/capsule.mixins.json`
@@ -277,11 +277,11 @@ call `Minecraft.getInstance()`. Neither entrypoint does today.
 ### 3.2 `neoforge/src/main/java/capsule/neoforge/CapsuleNeoForgeClient.java`
 | Line | Now | 26.2 replacement |
 |---|---|---|
-| 12, 40-44 | `FMLClientSetupEvent` + `ItemProperties.register(CAPSULE, capsule:state, …)` | `ItemProperties` was removed in 1.21.4. Register a range-select property codec on the mod bus: `modEventBus.addListener((RegisterRangeSelectItemModelPropertyEvent event) -> event.register(Identifier.fromNamespaceAndPath(CapsuleMod.MODID, "state"), CapsuleStateProperty.MAP_CODEC));` (`net.neoforged.neoforge.client.event.RegisterRangeSelectItemModelPropertyEvent#register(Identifier, MapCodec<? extends RangeSelectItemModelProperty>)`). `CapsuleStateProperty` is a common class implementing vanilla `net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperty` (`float get(ItemStack, ClientLevel, ItemOwner, int)` returning `CapsuleItem.getState(stack).getValue()`, `MapCodec<…> type()`). The model selection moves to `assets/capsule/items/capsule.json` (`minecraft:range_dispatch` with `"property": "capsule:state"`). This is vanilla/asset work for the rendering agent. |
+| 12, 40-44 | `FMLClientSetupEvent` + `ItemProperties.register(CAPSULE, capsule:state, …)` | `ItemProperties` was removed in 1.21.4. Register a range-select property codec on the mod bus: `modEventBus.addListener((RegisterRangeSelectItemModelPropertyEvent event) -> event.register(Identifier.fromNamespaceAndPath(CapsuleMod.MODID, "state"), CapsuleStateProperty.MAP_CODEC));` (`net.neoforged.neoforge.client.event.RegisterRangeSelectItemModelPropertyEvent#register(Identifier, MapCodec<? extends RangeSelectItemModelProperty>)`). `CapsuleStateProperty` is a common class implementing vanilla `net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperty` (`float get(ItemStack, ClientLevel, ItemOwner, int)` returning `CapsuleItem.getState(stack).getValue()`, `MapCodec<…> type()`). The model selection moves to `assets/capsule/items/capsule.json` (`minecraft:range_dispatch` with `"property": "capsule:state"`). This is vanilla/asset work for the rendering part. |
 | 22, 45-46 | `RegisterColorHandlersEvent.Item` + `event.register(CapsuleItem::getColorFromItemstack, CAPSULE)` | Gone. Use `RegisterColorHandlersEvent.ItemTintSources#register(Identifier, MapCodec<? extends ItemTintSource>)`: `modEventBus.addListener((RegisterColorHandlersEvent.ItemTintSources event) -> event.register(Identifier.fromNamespaceAndPath(CapsuleMod.MODID, "capsule_color"), CapsuleTint.MAP_CODEC));`. `CapsuleTint` is a common class implementing vanilla `ItemTintSource` (`int calculate(ItemStack, ClientLevel, LivingEntity)` and `type()`), referenced from the item model JSON `tints` list. One tint source per tint index (`getColorFromItemstack(stack, renderPass)` → one `CapsuleTint(int pass)` record with a codec field). Colours must be ARGB with full alpha. |
 | 20, 47-48 | `EntityRenderersEvent.RegisterRenderers#registerBlockEntityRenderer(MARKER_TE.get(), CaptureBER::new)` | Same call; the provider is now `BlockEntityRendererProvider<T, S extends BlockEntityRenderState>` and `CaptureBER` must become a render-state BER (`createRenderState`/`extractRenderState`/`submit`, 21.9 post). `IBlockEntityRendererExtension#getRenderBoundingBox(T)` still exists, so `CaptureBER#getRenderBoundingBox` keeps overriding it. |
 | 21, 51 | `RecipesUpdatedEvent` + `event.getRecipeManager()` | Gone. Use `net.neoforged.neoforge.client.event.RecipesReceivedEvent` (game bus, client): `bus.addListener((RecipesReceivedEvent event) -> CapsuleItems.registerRecipesClient(event.getRecipeMap().values()));`. This needs the server side `OnDatapackSyncEvent#sendRecipes` from §3.1. `CapsuleItems.registerRecipesClient` must change from `(RecipeManager)` to `(Iterable<RecipeHolder<?>>)` or `(RecipeMap)` (`RecipeMap#values()`, `#byType(RecipeType)` exist in vanilla 26.2). The Fabric call passes `SynchronizedRecipes#getAllOfType(RecipeType.CRAFTING)` (§4.8). |
-| 23, 52-56 | `RenderLevelStageEvent` + `getStage() == Stage.AFTER_TRANSLUCENT_BLOCKS`, `getPartialTick()` | The stage enum is gone; each stage is a subclass. `bus.addListener((RenderLevelStageEvent.AfterTranslucentBlocks event) -> CapsulePreviewHandler.onLevelRenderLast(event.getLevelRenderer(), event.getPoseStack(), Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true)));`. `getPartialTick()` is gone; the event has `getLevelRenderer()`, `getLevelRenderState()`, `getPoseStack()`, `getModelViewMatrix()`, `getRenderableSections()`. The draw-in-place model is deprecated in favour of extraction: `ExtractLevelRenderStateEvent` (has `getDeltaTracker()`, `getCamera()`, `getLevel()`, stores data with `LevelRenderState#setRenderData(ContextKey, Object)`) + `SubmitCustomGeometryEvent` (`getSubmitNodeCollector()`, `getPoseStack()`). The preview renderer's rewrite is the rendering agent's job: keep `AfterTranslucentBlocks` if it still draws immediately (it uses buffer sources), or move to extract+submit. |
+| 23, 52-56 | `RenderLevelStageEvent` + `getStage() == Stage.AFTER_TRANSLUCENT_BLOCKS`, `getPartialTick()` | The stage enum is gone; each stage is a subclass. `bus.addListener((RenderLevelStageEvent.AfterTranslucentBlocks event) -> CapsulePreviewHandler.onLevelRenderLast(event.getLevelRenderer(), event.getPoseStack(), Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true)));`. `getPartialTick()` is gone; the event has `getLevelRenderer()`, `getLevelRenderState()`, `getPoseStack()`, `getModelViewMatrix()`, `getRenderableSections()`. The draw-in-place model is deprecated in favour of extraction: `ExtractLevelRenderStateEvent` (has `getDeltaTracker()`, `getCamera()`, `getLevel()`, stores data with `LevelRenderState#setRenderData(ContextKey, Object)`) + `SubmitCustomGeometryEvent` (`getSubmitNodeCollector()`, `getPoseStack()`). The preview renderer's rewrite belongs to the rendering part: keep `AfterTranslucentBlocks` if it still draws immediately (it uses buffer sources), or move to extract+submit. |
 | 19, 57 | `ClientChatReceivedEvent#getMessage()` | unchanged |
 | 27, 58-60 | `PlayerTickEvent.Pre` with `LocalPlayer` | unchanged |
 | 26, 61 | `PlayerInteractEvent.LeftClickEmpty` | unchanged |
@@ -318,7 +318,7 @@ call `Minecraft.getInstance()`. Neither entrypoint does today.
   This is optional; the 3-arg form still exists.
 
 ### 3.6 `neoforge/src/main/java/capsule/neoforge/NeoForgeClientPlatform.java`
-The whole `ClientPlatform` interface is vanilla-only in 26.2, so it can move to common (coordinate with the rendering agent):
+The whole `ClientPlatform` interface is vanilla-only in 26.2, so it can move to common (see the rendering part):
 - Lines 22-25 `tesselateWithAO(..., ModelData.EMPTY, null)`: `BakedModel` is gone (1.21.5 `BlockStateModel`), and
   NeoForge 26.2 no longer adds a `ModelData` parameter: its `ModelBlockRenderer` patch passes `level, pos, state` to
   `collectParts` internally. The public method is vanilla `ModelBlockRenderer#tesselateBlock(BlockQuadOutput, float, float, float, BlockAndTintGetter, BlockPos, BlockState, BlockStateModel, long)`
@@ -353,7 +353,7 @@ e.g. `new FunctionGameTestInstance(ResourceKey<Consumer<GameTestHelper>>, TestDa
 `TestData(env, Identifier structure, int maxTicks, int setupTicks, boolean required[, Rotation[, boolean manualOnly, int maxAttempts, int requiredSuccesses, boolean skyAccess, int padding]])`).
 Batches are now environments.
 
-Proposed contract with the vanilla/gametest agent: common exposes
+Proposed contract with the vanilla and GameTest code: common exposes
 `CapsuleGameTests.tests(Stream<Class<?>>) -> List<CapsuleTest>` where
 `record CapsuleTest(Identifier id, Consumer<GameTestHelper> function, String batch, Identifier structure, int maxTicks, int setupTicks, boolean required, int maxAttempts, int requiredSuccesses)`.
 Common needs its own annotation (for example `capsule.gametest.GameTest` with the old attribute names `template`,
@@ -429,7 +429,7 @@ Fabric API was renamed to Mojang names in 26.1 (full list: https://docs.fabricmc
 | 19, 42-46 | `ItemProperties.PROPERTIES.computeIfAbsent(...)` (accesswidener) | `ItemProperties` is gone. Register the same common `CapsuleStateProperty` codec as NeoForge: `RangeSelectItemModelProperties.ID_MAPPER.put(Identifier.fromNamespaceAndPath(CapsuleMod.MODID, "state"), CapsuleStateProperty.MAP_CODEC);` (`net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperties`; the private `ID_MAPPER` is opened by Fabric API's transitive class tweaker, so no Capsule AW entry is needed). Fabric API has no wrapper for this. |
 | 16, 47 | `ColorProviderRegistry.ITEM.register(...)` | Gone (`ColorProviderRegistry` → `BlockColorRegistry`, blocks only). Use `ItemTintSources.ID_MAPPER.put(Identifier.fromNamespaceAndPath(CapsuleMod.MODID, "capsule_color"), CapsuleTint.MAP_CODEC);` (`net.minecraft.client.color.item.ItemTintSources`, opened transitively by Fabric API) and the item model JSON. |
 | 18, 48 | `BlockEntityRenderers.register(MARKER_TE.get(), CaptureBER::new)` | unchanged (Fabric API opens it transitively; `BlockEntityRendererRegistry` is `@Deprecated`). The provider is the render-state one, as on NeoForge. |
-| 17, 50-51 | `WorldRenderEvents.AFTER_TRANSLUCENT` + `context.worldRenderer()`, `context.matrixStack()`, `context.tickCounter()` | **`net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents`**. The NeoForge `AfterTranslucentBlocks` equivalent is `AFTER_TRANSLUCENT_TERRAIN` (`afterTranslucentTerrain(LevelRenderContext)`); `AFTER_TRANSLUCENT_FEATURES` is the alternative. `LevelRenderContext` has `levelRenderer()`, `poseStack()`, `submitNodeCollector()`, `levelState()`, `gameRenderer()`, `sectionsToRender()`. It has **no tick counter**, so use `Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true)`. For extraction: `LevelExtractionEvents.END_EXTRACTION` + `FabricRenderState` data keys, and `LevelRenderEvents.COLLECT_SUBMITS` to add submits. Which one depends on the rendering agent's rewrite of `CapsulePreviewHandler.onLevelRenderLast`. |
+| 17, 50-51 | `WorldRenderEvents.AFTER_TRANSLUCENT` + `context.worldRenderer()`, `context.matrixStack()`, `context.tickCounter()` | **`net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents`**. The NeoForge `AfterTranslucentBlocks` equivalent is `AFTER_TRANSLUCENT_TERRAIN` (`afterTranslucentTerrain(LevelRenderContext)`); `AFTER_TRANSLUCENT_FEATURES` is the alternative. `LevelRenderContext` has `levelRenderer()`, `poseStack()`, `submitNodeCollector()`, `levelState()`, `gameRenderer()`, `sectionsToRender()`. It has **no tick counter**, so use `Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(true)`. For extraction: `LevelExtractionEvents.END_EXTRACTION` + `FabricRenderState` data keys, and `LevelRenderEvents.COLLECT_SUBMITS` to add submits. Which one depends on the rendering rewrite of `CapsulePreviewHandler.onLevelRenderLast`. |
 | 15, 52 | `ClientReceiveMessageEvents.GAME` `(message, overlay)` | unchanged |
 | 14, 53-55 | `ClientTickEvents.START_CLIENT_TICK` | unchanged |
 | new | recipe sync, client side | `ClientRecipeSynchronizedEvent.EVENT.register((client, recipes) -> CapsuleItems.registerRecipesClient(recipes.getAllOfType(RecipeType.CRAFTING)));` (`net.fabricmc.fabric.api.client.recipe.v1.sync.ClientRecipeSynchronizedEvent`, `SynchronizedRecipes#getAllOfType(RecipeType)`). It replaces `ClientPacketListenerMixin` (§4.8). |
@@ -586,4 +586,4 @@ and drop the `sed` line and the `/data/capsulebuilds:/build/libs` mount (it poin
 3. The NeoForge production GameTest path (mixin on `GameTestHooks.isGametestEnabled` + the `GameTestServer` entrypoint swap in `unix_args.txt`).
 4. CurseForge's display name for the 26.2 game version.
 5. A 26.2 Sinytra Connector modpack for `--modpack`.
-6. The exact 26.2 constant names of the vanilla shaped/shapeless recipe serializers to pass to `RecipeSynchronization` (vanilla agent).
+6. The exact 26.2 constant names of the vanilla shaped/shapeless recipe serializers to pass to `RecipeSynchronization` (vanilla inventories).

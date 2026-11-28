@@ -1,6 +1,6 @@
 # Manual validation
 
-What the manual test campaign (`TEST.md`) checks, what the automated layers cover, and what a human must validate
+What the manual test campaign (`TEST.md`) checks, what the automated layers cover, and what remains to validate manually
 before a release. Automated layers (see `docs/TESTING.md`):
 
 - **GT**: GameTests, both loaders (`./gradlew build`), names below; `GT-mods` are the GameTests with third-party mods
@@ -8,7 +8,7 @@ before a release. Automated layers (see `docs/TESTING.md`):
 - **PG**: the same GameTests against the release jars on real dedicated servers (`scripts/prod-gametest.sh`).
 - **UT**: JUnit tests.
 - **CS**: client smoke test (`scripts/client-smoke.sh neoforge|fabric`) with JEI, REI or EMI, screenshot names below;
-  the screenshots are reviewed by a human, but their missing-texture, empty-slot, recipe viewer and log checks are
+  the screenshots are reviewed visually, but their missing-texture, empty-slot, recipe viewer and log checks are
   automatic. `CS-modded`, `CS-iris` and `CS-modpack` are its variants of `scripts/validate-all.sh --modded`, `--iris`
   and `--modpack`.
 - **PS**: production jar smoke test (`scripts/prod-smoke.sh`).
@@ -80,7 +80,7 @@ Known visual issues:
 
 ## Coverage of TEST.md
 
-"Manual" means a human must check it; the reason is given when it is not obvious.
+"Manual" means it is checked by hand; the reason is given when it is not obvious.
 
 ### Items
 
@@ -148,7 +148,7 @@ Known visual issues:
 | Item frames deployed on their blocks, no "invalid position" log | GT `deployedItemFramesHangOnTheirBlocks`, `starterCraftingTablesHaveAFreeFace` | |
 | Claim mods (#91) | GT `ClaimTests`; GT-mods Open Parties and Claims and Flan, both loaders; PG Get Off My Lawn, Fabric | see below |
 
-## Must be validated by a human
+## To validate manually
 
 - Multiplayer on a real server with latency: throw and preview synchronisation, previews of other players' capsules,
   the label GUI.
