@@ -33,11 +33,11 @@ the release jar in real servers and clients. They are never published: CI publis
 | `./gradlew build` | compile, jars, and `check` of every project: loader import check, unit tests and GameTests of both loaders | non-zero if anything fails |
 | `./gradlew check --continue` | every test layer, reporting all of them even if one fails | |
 | `./gradlew :neoforge:test` / `:fabric:test` | JUnit tests of `common/src/test/java` on one loader | non-zero if a test fails |
-| `./gradlew :neoforge:runGameTestServer` | the 116 NeoForge GameTests (113 common + 2 SecurityCraft + vanilla's `minecraft:always_pass`) on a headless server | number of failed required tests |
-| `./gradlew :neoforge:runGameTestServer -PmodCompat` | the same plus the Waystones (2), Sophisticated Storage, WorldEdit, Open Parties and Claims and Flan tests (124) | number of failed required tests |
-| `./gradlew :neoforge:runGameTestServer -Pincompat` | the same plus the tests of the [known incompatibilities](#known-incompatibilities) that have a build for the Minecraft version: none on 26.3, so the same 116 | number of failed required tests |
-| `./gradlew :fabric:runGameTestServer` | the 114 Fabric GameTests (113 common + `minecraft:always_pass`) on a headless Fabric server | number of failed required tests |
-| `./gradlew :fabric:runGameTestServer -PmodCompat` | the same plus the Open Parties and Claims and Flan tests (118) | number of failed required tests |
+| `./gradlew :neoforge:runGameTestServer` | the 118 NeoForge GameTests (115 common + 2 SecurityCraft + vanilla's `minecraft:always_pass`) on a headless server | number of failed required tests |
+| `./gradlew :neoforge:runGameTestServer -PmodCompat` | the same plus the Waystones (2), Sophisticated Storage, WorldEdit, Open Parties and Claims and Flan tests (126) | number of failed required tests |
+| `./gradlew :neoforge:runGameTestServer -Pincompat` | the same plus the tests of the [known incompatibilities](#known-incompatibilities) that have a build for the Minecraft version: none on 26.3, so the same 118 | number of failed required tests |
+| `./gradlew :fabric:runGameTestServer` | the 116 Fabric GameTests (115 common + `minecraft:always_pass`) on a headless Fabric server | number of failed required tests |
+| `./gradlew :fabric:runGameTestServer -PmodCompat` | the same plus the Open Parties and Claims and Flan tests (120) | number of failed required tests |
 | `... -PmodCompatLatest` | with `-PmodCompat` or `-Pincompat`: the newest Modrinth versions of their mods instead of the pinned ones | |
 | `./gradlew :neoforge:runClient` / `:fabric:runClient` | a dev client with the mod and its GameTests | |
 | `scripts/prod-gametest.sh <jar>...` | the GameTests on real dedicated servers with the release jars, see below | non-zero if a test fails |
@@ -91,8 +91,8 @@ Neither jar contains GameTest code: `unzip -l <jar> | grep -i gametest` prints n
   Protection API with it, so the claim tests see what the generic probe asks.
 - Expected output, at the end of the console log:
   ```
-  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 116 required tests passed :)   (NeoForge)
-  [Server thread/INFO] (Minecraft) All 114 required tests passed :)                                          (Fabric)
+  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 118 required tests passed :)   (NeoForge)
+  [Server thread/INFO] (Minecraft) All 116 required tests passed :)                                          (Fabric)
   ```
   On failure each test is reported with its position and message, then the summary:
   ```
@@ -158,7 +158,7 @@ Mods from issues, checked with Capsule (results and versions in `docs/MANUAL_VAL
   ```
   ./gradlew :neoforge:runGameTestServer -PmodCompat
   ...
-  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 124 required tests passed :)
+  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 126 required tests passed :)
   ```
 - **Newest versions**: `-PmodCompatLatest` replaces the pinned version of every mod of `-PmodCompat` and `-Pincompat`
   with its newest Modrinth version for the loader and Minecraft version (`modrinth` of
@@ -171,7 +171,7 @@ Mods from issues, checked with Capsule (results and versions in `docs/MANUAL_VAL
   ...
   -Pincompat: no mod of the known incompatibilities has a build for Minecraft 26.3, none is loaded
   ...
-  [Server thread/INFO] [minecraft/GameTestServer]: All 124 required tests passed :)
+  [Server thread/INFO] [minecraft/GameTestServer]: All 126 required tests passed :)
   ```
 - **GameTests on the release jars** with mods: `EXTRA_MODS` of `scripts/prod-gametest.sh`, see
   [GameTests on the release jars](#gametests-on-the-release-jars). Get Off My Lawn (Fabric, #91) is tested there only.
@@ -225,7 +225,7 @@ with 1.0.41). IndustrialCraft 2 and Blood Magic have no NeoForge 1.21.1 version 
 ./gradlew :neoforge:runGameTestServer -Pincompat
 -Pincompat: no mod of the known incompatibilities has a build for Minecraft 26.3, none is loaded
 ...
-[Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 116 required tests passed :)
+[Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 118 required tests passed :)
 ```
 
 `validate-all.sh --incompat` runs them in the dev runtime and on the NeoForge release jar (`EXTRA_MODS`).
@@ -413,11 +413,11 @@ scripts/prod-gametest.sh neoforge/build/libs/Capsule-neoforge-*.jar fabric/build
 - Expected output: the same summary as `runGameTestServer`, then `OK`:
   ```
   == neoforge: Capsule-neoforge-26.3-11.0.SNAPSHOT.jar + Capsule-neoforge-26.3-11.0.SNAPSHOT-gametest.jar in /tmp/gametest-neoforge.ccheTQ
-  [20:10:16] [Server thread/INFO] [minecraft/GameTestServer]: All 116 required tests passed :)
-  OK: All 116 required tests passed on Capsule-neoforge-26.3-11.0.SNAPSHOT.jar
+  [20:10:16] [Server thread/INFO] [minecraft/GameTestServer]: All 118 required tests passed :)
+  OK: All 118 required tests passed on Capsule-neoforge-26.3-11.0.SNAPSHOT.jar
   == fabric: Capsule-fabric-26.3-11.0.SNAPSHOT.jar + Capsule-fabric-26.3-11.0.SNAPSHOT-gametest.jar in /tmp/gametest-fabric.LHm14n
-  [20:10:41] [Server thread/INFO]: All 114 required tests passed :)
-  OK: All 114 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  [20:10:41] [Server thread/INFO]: All 116 required tests passed :)
+  OK: All 116 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
   ```
 - Exit code 0 when every jar passes. A failure prints the failed tests and keeps the server directory:
   ```
@@ -439,9 +439,9 @@ scripts/prod-gametest.sh neoforge/build/libs/Capsule-neoforge-*.jar fabric/build
   ```
   EXTRA_MODS="$(ls ~/.cache/capsule-validation/modcompat/fabric/*.jar | tr '\n' ' ')" scripts/prod-gametest.sh fabric/build/libs/Capsule-fabric-*.jar
   ...
-  OK: All 119 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  OK: All 121 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
   ```
-  119: the 114 Fabric GameTests, 3 Flan, 1 Open Parties and Claims and 1 Get Off My Lawn test.
+  121: the 116 Fabric GameTests, 3 Flan, 1 Open Parties and Claims and 1 Get Off My Lawn test.
 
 ## Everything at once
 
@@ -477,13 +477,13 @@ scripts/validate-all.sh --all      # everything
   RESULT STEP                                         TIME  DETAIL                                                                           LOG, SCREENSHOTS
   PASS   build: jars and loader import check         0m08s  BUILD SUCCESSFUL
   PASS   unit tests (both loaders)                   0m08s  BUILD SUCCESSFUL
-  PASS   GameTests NeoForge                          0m35s  All 116 required tests passed
-  PASS   GameTests Fabric                            0m27s  All 114 required tests passed
-  PASS   mod-compat GameTests NeoForge               0m37s  All 124 required tests passed
-  PASS   mod-compat GameTests Fabric                 0m32s  All 118 required tests passed
-  PASS   GameTests on the NeoForge release jar       0m27s  OK: All 116 required tests passed on Capsule-neoforge-26.3-11.0.SNAPSHOT.jar
-  PASS   GameTests on the Fabric release jar         0m24s  OK: All 114 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
-  PASS   Fabric release jar with the claim mods      0m25s  OK: All 119 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  PASS   GameTests NeoForge                          0m35s  All 118 required tests passed
+  PASS   GameTests Fabric                            0m27s  All 116 required tests passed
+  PASS   mod-compat GameTests NeoForge               0m37s  All 126 required tests passed
+  PASS   mod-compat GameTests Fabric                 0m32s  All 120 required tests passed
+  PASS   GameTests on the NeoForge release jar       0m27s  OK: All 118 required tests passed on Capsule-neoforge-26.3-11.0.SNAPSHOT.jar
+  PASS   GameTests on the Fabric release jar         0m24s  OK: All 116 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  PASS   Fabric release jar with the claim mods      0m25s  OK: All 121 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
   PASS   NeoForge release jar: failure reported      0m25s  OK: the failing test was reported (exit status 1)
   PASS   Fabric release jar: failure reported        0m22s  OK: the failing test was reported (exit status 1)
   PASS   release jars on dedicated servers           0m38s  OK: fabric server booted with Capsule-fabric-26.3-11.0.SNAPSHOT.jar and stopped
