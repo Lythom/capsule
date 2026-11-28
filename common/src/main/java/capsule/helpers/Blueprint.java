@@ -21,19 +21,23 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.LevelReader;
-import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.FarmlandBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.LiquidBlock;
-import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import org.apache.commons.lang3.tuple.Triple;
@@ -61,11 +65,79 @@ public class Blueprint {
     @Nullable
     public static List<ItemStack> getBlockItemCosts(StructureTemplate.StructureBlockInfo blockInfo, @Nullable LevelReader level) {
         BlockState state = blockInfo.state();
-        if (state.getBlock() instanceof FlowerPotBlock pot && pot.getPotted() != Blocks.AIR) {
+        Block block = state.getBlock();
+        if (block instanceof FlowerPotBlock pot && pot.getPotted() != Blocks.AIR) {
             return List.of(new ItemStack(Items.FLOWER_POT), new ItemStack(pot.getPotted()));
         }
+        if (block instanceof CandleCakeBlock) {
+            Block candle = candleOf(state);
+            return candle == null ? List.of(new ItemStack(Items.CAKE)) : List.of(new ItemStack(Items.CAKE), new ItemStack(candle));
+        }
+        Item bucket = FULL_CAULDRON_BUCKETS.get(block);
+        if (bucket != null && block instanceof AbstractCauldronBlock cauldron) {
+            // only a full cauldron is filled with a bucket: bottles and weather fill the others
+            return cauldron.isFull(state) ? List.of(new ItemStack(Items.CAULDRON), new ItemStack(bucket)) : List.of(new ItemStack(Items.CAULDRON));
+        }
         ItemStack cost = getBlockItemCost(blockInfo, level);
+        if (cost != null && state.hasProperty(BlockStateProperties.RESPAWN_ANCHOR_CHARGES) && state.getValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES) > 0) {
+            return List.of(cost, new ItemStack(Items.GLOWSTONE, state.getValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES)));
+        }
         return cost == null ? null : List.of(cost);
+    }
+
+    /**
+     * The buckets that fill the vanilla cauldrons.
+     */
+    private static final Map<Block, Item> FULL_CAULDRON_BUCKETS = Map.of(
+            Blocks.WATER_CAULDRON, Items.WATER_BUCKET,
+            Blocks.LAVA_CAULDRON, Items.LAVA_BUCKET,
+            Blocks.POWDER_SNOW_CAULDRON, Items.POWDER_SNOW_BUCKET
+    );
+
+    /**
+     * Properties holding how many items were placed in the block: candles, sea pickles, turtle eggs, flower and leaf
+     * litter segments, snow layers.
+     */
+    private static final List<IntegerProperty> ITEM_COUNT_PROPERTIES = List.of(
+            BlockStateProperties.CANDLES,
+            BlockStateProperties.PICKLES,
+            BlockStateProperties.EGGS,
+            BlockStateProperties.FLOWER_AMOUNT,
+            BlockStateProperties.SEGMENT_AMOUNT,
+            BlockStateProperties.LAYERS
+    );
+
+    @Nullable
+    private static Block candleOf(BlockState candleCake) {
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (block instanceof CandleBlock candle && CandleCakeBlock.byCandle(candle).is(candleCake.getBlock())) {
+                return candle;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * How many items the block holds: a double slab is two slabs, four candles are four candles, a glow lichen on three
+     * faces is three glow lichens...
+     */
+    private static int itemCount(BlockState state) {
+        Block block = state.getBlock();
+        if (state.hasProperty(BlockStateProperties.SLAB_TYPE) && state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE) {
+            return 2;
+        }
+        if (block instanceof MultifaceBlock) {
+            return Math.max(1, MultifaceBlock.availableFaces(state).size());
+        }
+        if (block instanceof VineBlock) {
+            return Math.max(1, (int) VineBlock.PROPERTY_BY_DIRECTION.values().stream().filter(state::getValue).count());
+        }
+        for (IntegerProperty property : ITEM_COUNT_PROPERTIES) {
+            if (state.hasProperty(property)) {
+                return Math.max(1, state.getValue(property));
+            }
+        }
+        return 1;
     }
 
     public static ItemStack getBlockItemCost(StructureTemplate.StructureBlockInfo blockInfo, @Nullable LevelReader level) {
@@ -73,24 +145,15 @@ public class Blueprint {
         Block block = state.getBlock();
         CompoundTag blockNBT = blockInfo.nbt();
         try {
-            // prevent door to beeing counted twice
-            if (block instanceof DoorBlock) {
-                if (state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER) {
-                    return new ItemStack(block.asItem(), 1);
-                }
-                return ItemStack.EMPTY; // door upper is free, only lower counts.
+            // the blocks of two blocks (doors, tall plants, beds) are paid once, by the lower half or the head
+            if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
+                return ItemStack.EMPTY;
 
-            } else if (block instanceof BedBlock) {
-                if (state.getValue(BedBlock.PART) == BedPart.HEAD) {
-                    return new ItemStack(block.asItem(), 1);
-                }
-                return ItemStack.EMPTY; // Bed foot is free, only head counts.
+            } else if (state.hasProperty(BlockStateProperties.BED_PART) && state.getValue(BlockStateProperties.BED_PART) == BedPart.FOOT) {
+                return ItemStack.EMPTY;
 
-            } else if (block instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.DOUBLE) {
-                return new ItemStack(block.asItem(), 2);
-
-            } else if (block instanceof FarmlandBlock) {
-                return new ItemStack(Blocks.DIRT);
+            } else if (block instanceof FarmlandBlock || block == Blocks.DIRT_PATH) {
+                return new ItemStack(Blocks.DIRT); // made from dirt, their items are not obtainable in survival
 
             } else if (block instanceof LiquidBlock fblock) {
                 if (isLiquidSource(state, fblock)) {
@@ -105,9 +168,10 @@ public class Blueprint {
 
             } else if (level != null && !state.isAir() && block.asItem() == Items.AIR) {
                 // blocks without item (attached stems, plant bodies...) cost what they are picked as
-                return state.getCloneItemStack(level, BlockPos.ZERO, false);
+                ItemStack picked = state.getCloneItemStack(level, BlockPos.ZERO, false);
+                return picked.isEmpty() ? picked : picked.copyWithCount(itemCount(state));
             }
-            ItemStack item = new ItemStack(block.asItem(), 1);
+            ItemStack item = new ItemStack(block.asItem(), itemCount(state));
             if (blockNBT != null) {
                 CompoundTag itemNBT = new CompoundTag();
                 JsonObject allowedNBT = Config.getBlueprintAllowedNBT(block);
