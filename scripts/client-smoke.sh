@@ -23,9 +23,13 @@ set -euo pipefail
 # EXTRA_MODS (space separated jar files) adds mods to the run, e.g. the jars of a modpack:
 # NeoForge 26.x dev runs load production mod jars from the mods folder.
 # SHADER_PACK (a shader pack zip) turns it on with Iris, which EXTRA_MODS must bring with Sodium, and turns
-# off the GL draw validation of NeoForge dev runs, which Iris' pipelines fail (neoforge/build.gradle).
+# off the GL draw validation of NeoForge dev runs, which Iris' pipelines fail (neoforge/build.gradle). It also names
+# the pack for Vitrail (vitrail/pack.txt), which draws OptiFine format packs on the Vulkan backend.
 # IMPROVED_TRANSPARENCY (on or off, default off) sets the video option of that name (26.3: the translucent phase is then
 # drawn with order independent transparency, which needs render types of its own); the report says which mode ran.
+# GRAPHICS_API (opengl or vulkan, default opengl) sets the game's graphics API option (preferredGraphicsBackend,
+# "Prefer Vulkan (Experimental)"); the run fails if the game did not start on it. Vulkan under Xvfb needs Mesa's
+# lavapipe (Ubuntu package mesa-vulkan-drivers).
 # MODPACK (NeoForge only: a Modrinth modpack slug, optionally :<version id>, or a .mrpack file)
 # plays the scenario in a production client instead (scripts/prod-client.py: official
 # installer, no Gradle) with the pack's mods, the release jar and the test mod jar of
@@ -37,6 +41,7 @@ LOADER="${1:-}"
 TIMEOUT="${TIMEOUT:-1500}"
 RECIPE_VIEWER="${RECIPE_VIEWER:-jei}"
 IMPROVED_TRANSPARENCY="${IMPROVED_TRANSPARENCY:-off}"
+GRAPHICS_API="${GRAPHICS_API:-opengl}"
 
 case "$LOADER" in
     neoforge|fabric) ;;
@@ -46,6 +51,11 @@ case "$IMPROVED_TRANSPARENCY" in
     on) improved_transparency=true ;;
     off) improved_transparency=false ;;
     *) echo "IMPROVED_TRANSPARENCY must be on or off"; exit 1 ;;
+esac
+case "$GRAPHICS_API" in
+    opengl) GRAPHICS_API_NAME=OpenGL ;;
+    vulkan) GRAPHICS_API_NAME=Vulkan ;;
+    *) echo "GRAPHICS_API must be opengl or vulkan"; exit 1 ;;
 esac
 case "$RECIPE_VIEWER" in
     jei|rei) VIEWER_NAME="${RECIPE_VIEWER^^}" ;;
@@ -57,7 +67,8 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 if [ -z "${MODPACK:-}" ]; then
     RUN_DIR="$ROOT/$LOADER/runs/clientSmoke"
-    rm -rf "$RUN_DIR/screenshots/capsule-smoke" "$RUN_DIR/mods" "$RUN_DIR/shaderpacks" "$RUN_DIR/config/iris.properties"
+    rm -rf "$RUN_DIR/screenshots/capsule-smoke" "$RUN_DIR/mods" "$RUN_DIR/shaderpacks" "$RUN_DIR/config/iris.properties" \
+        "$RUN_DIR/vitrail/pack.txt"
     RUN=("$ROOT/gradlew" -p "$ROOT" ${GRADLE_ARGS:-} ":$LOADER:runClientSmoke" "-PrecipeViewer=$RECIPE_VIEWER")
     echo "== $LOADER client smoke test with $VIEWER_NAME, Improved Transparency $IMPROVED_TRANSPARENCY (log: $OUT/console.log)"
 else
@@ -85,6 +96,10 @@ if grep -q '^improvedTransparency:' "$RUN_DIR/options.txt"; then
 else
     echo "improvedTransparency:$improved_transparency" >> "$RUN_DIR/options.txt"
 fi
+# the graphics API, written on every run so that a previous run does not leak into this one ("default" tries OpenGL
+# first, as opengl does)
+sed -i '/^preferredGraphicsBackend:/d' "$RUN_DIR/options.txt"
+echo "preferredGraphicsBackend:\"$GRAPHICS_API\"" >> "$RUN_DIR/options.txt"
 # no screen of mod loading warnings on NeoForge (REI 26.2 raises three), which the scenario would wait behind
 if [ "$LOADER" = neoforge ]; then
     mkdir -p "$RUN_DIR/config"
@@ -92,6 +107,11 @@ if [ "$LOADER" = neoforge ]; then
         sed -i 's/^\(\s*\)showLoadWarnings.*/\1showLoadWarnings = false/' "$RUN_DIR/config/neoforge-client.toml"
     else
         echo 'showLoadWarnings = false' >> "$RUN_DIR/config/neoforge-client.toml"
+    fi
+    # the early loading screen on: NeoForge 26.3's works on the Vulkan backend too (on 26.2 the script turned it off
+    # there, and a run directory kept from 26.2 would keep it off)
+    if [ -f "$RUN_DIR/config/fml.toml" ] && grep -q '^earlyWindowControl' "$RUN_DIR/config/fml.toml"; then
+        sed -i "s/^earlyWindowControl.*/earlyWindowControl = true/" "$RUN_DIR/config/fml.toml"
     fi
 fi
 for jar in ${EXTRA_MODS:-}; do
@@ -101,6 +121,8 @@ if [ -n "${SHADER_PACK:-}" ]; then
     mkdir -p "$RUN_DIR/shaderpacks" "$RUN_DIR/config"
     cp "$SHADER_PACK" "$RUN_DIR/shaderpacks/"
     printf 'enableShaders=true\nshaderPack=%s\n' "$(basename "$SHADER_PACK")" > "$RUN_DIR/config/iris.properties"
+    mkdir -p "$RUN_DIR/vitrail"
+    printf 'pack=%s\nenabled=true\n' "$(basename "$SHADER_PACK")" > "$RUN_DIR/vitrail/pack.txt"
     # the GL draw validation of NeoForge dev runs fails on Iris' own pipelines (neoforge/build.gradle)
     [ -n "${MODPACK:-}" ] || RUN+=(-PdisableGlValidation)
 fi
@@ -120,6 +142,8 @@ cp "$RUN_DIR/logs/latest.log" "$OUT/client.log" 2>/dev/null || true
 
 failures=()
 [ "$status" -eq 0 ] || failures+=("the client exited with status $status")
+grep -q "Using graphics backend $GRAPHICS_API_NAME" "$OUT/client.log" 2>/dev/null \
+    || failures+=("the game did not run on the $GRAPHICS_API_NAME backend")
 if [ -f "$OUT/report.txt" ]; then
     cat "$OUT/report.txt"
     grep -q '^RESULT PASS' "$OUT/report.txt" || failures+=("a check failed")

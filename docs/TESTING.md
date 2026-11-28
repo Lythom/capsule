@@ -290,8 +290,10 @@ scripts/client-smoke.sh fabric
   loaders. EMI has no build for Minecraft 26.x: its plugin and probe stay in the sources, out of the build. `GRADLE_ARGS` adds arguments to the Gradle call, for example `-I mirror.gradle` with an init script putting a
   Maven Central mirror first when Maven Central answers 429. `MODPACK` runs the production client instead, see
   [Mod interaction tests](#mod-interaction-tests).
-- `SHADER_PACK=<zip>` turns that shader pack on with Iris (`config/iris.properties`); `EXTRA_MODS` must bring Iris
-  and Sodium. `validate-all.sh --iris` uses MakeUp Ultra Fast with `TIMEOUT=3000` (llvmpipe is slow with shaders). On
+- `SHADER_PACK=<zip>` turns that shader pack on with Iris (`config/iris.properties`) and Vitrail (`vitrail/pack.txt`);
+  `EXTRA_MODS` must bring Iris and Sodium (or Vitrail and Sodium). `validate-all.sh --iris` uses MakeUp Ultra Fast
+  with `TIMEOUT=3000` (llvmpipe is slow with shaders), and the other packs of `IRIS_PACKS` (see
+  [Shader packs and the Vulkan backend](#shader-packs-and-the-vulkan-backend)). On
   NeoForge it also passes `-PdisableGlValidation` (`-Dneoforge.disableGlValidation=true`): NeoForge turns on vanilla's
   GL draw validation in dev runs, and Iris 1.11.4's own pipelines fail it on 26.2 (an `ArrayIndexOutOfBoundsException`
   in `GlCommandEncoder#validateDraw` while Iris draws the hand, as soon as the world loads). Production clients never
@@ -348,6 +350,34 @@ scripts/client-smoke.sh fabric
 - To change the scenario: steps are chained in `ClientSmokeTest` (`run`, `sleep`, `await` with a timeout, `async` for
   work on the server thread). Inputs go through the real key mappings (`KeyMapping.click`), server state is set on the
   integrated server thread, and screenshots are the last rendered frame.
+
+### Shader packs and the Vulkan backend
+
+Players use shaders through Iris (with Sodium), on the OpenGL backend. Since 26.2 the game also has a Vulkan backend
+(experimental, off by default), where Iris does not draw; Vitrail (Fabric and NeoForge, beta) draws OptiFine format
+packs there. `validate-all.sh` covers:
+
+- `--iris`: Iris and Sodium with each pack of `IRIS_PACKS` (default `makeup`; `IRIS_PACKS=all` or a list of
+  `makeup complementary bsl photon`), the most downloaded packs with a 26.x version on Modrinth: MakeUp Ultra Fast 9.6a
+  (steps `<loader>-iris`), Complementary Reimagined r5.10, BSL 10.1.8 and Photon 1.4 (steps `<loader>-iris-<pack>`).
+  Packs are downloaded by sha1 (`SHADER_PACKS` of the script).
+- `--vulkan`: the client smoke on the Vulkan backend (`GRAPHICS_API=vulkan`, steps `<loader>-vulkan`), then with
+  Vitrail 0.13.0-beta and Complementary Reimagined (steps `<loader>-vitrail`).
+- `--modpack`: Optimized FPS (Iris, Sodium) with MakeUp Ultra Fast, in a production NeoForge client.
+
+On the Vulkan backend NeoForge 26.2's early loading screen cannot be used: it opens an OpenGL window, on which the
+game fails to make its Vulkan surface (a GLFW error, then the client waits on its error box). `client-smoke.sh` turns
+it off (`earlyWindowControl = false` in `config/fml.toml`) when `GRAPHICS_API=vulkan`; players of NeoForge 26.2 who
+prefer Vulkan have to do the same. Vitrail translates the pack's shaders while the game runs ("Compiling shaders… n/m"
+in the corner of the screenshots), so the first screenshots show the world before every program of the pack is ready.
+
+Not tested: Aetherium (another runner of shader packs on the Vulkan backend, on CurseForge only, not on Modrinth) and
+Vulcade (Fabric 26.2, post effects only, few downloads). Java Edition has no Vibrant Visuals; OptiFine has no 26.x
+version; Oculus stopped at 1.21.1.
+
+The checks are those of every client smoke run; the screenshots need a look after a change to the rendering (the
+preview, the boxes and the capture animation through the pack). With a shader pack, the log check also fails on an
+Iris `Missing program ... in override list` error: Iris then draws that pipeline without the pack.
 
 ### Showcase recordings
 

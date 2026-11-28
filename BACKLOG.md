@@ -25,6 +25,14 @@ The translucent preview is drawn after the translucent terrain: water and staine
 Optional: draw it before the translucent terrain (render stage and depth to
 check). Effort: S to M.
 
+### Full preview drawn pale by Vitrail
+With Vitrail (shader packs on the Vulkan backend) and Complementary Reimagined, the full preview shows the blocks
+almost white, without their colors (client smoke screenshots `*-vitrail/11-*.png`, `14b-*.png`), while the world, the
+boxes and the deployed blocks are drawn by the pack; with Iris the preview pipelines are assigned to Iris programs
+(`IrisCompat`), Vitrail has no such API. Seen on NeoForge and Fabric, 26.2 and 26.3, Vitrail 0.13.0-beta, with the
+pack still compiling some of its programs. Check with a later Vitrail and ask its author how a mod's own pipelines
+should be drawn. Effort: S to M.
+
 ### Wireframe shadows with Iris
 Issues: https://github.com/Lythom/capsule/issues/69
 
@@ -81,7 +89,8 @@ Gradle init script putting a Maven Central mirror first, passed with `GRADLE_ARG
 retry would make clean clones more reliable. Effort: S.
 
 ### EMI on Minecraft 26.x
-EMI has no 26.x build: on 26.2 its plugin (`common/.../plugins/emi/`) and the client smoke `EmiProbe` stay in the
+EMI has no 26.x build (checked 2026-11-28: Modrinth and maven.terraformersmc.com, newest 1.1.24+1.21.1): on 26.2 its
+plugin (`common/.../plugins/emi/`) and the client smoke `EmiProbe` stay in the
 sources, out of the build (a `sourceSets` exclude, decision D4 of `docs/port-26.2/PLAN.md`), and `-PrecipeViewer` and
 the scripts only know JEI and REI. When EMI publishes a 26.x version: compile them again, add `emi` back to
 `-PrecipeViewer`, `client-smoke.sh` and `validate-all.sh`, and port what EMI's API changed. On 1.21.1, EMI's dev runs
@@ -92,15 +101,16 @@ silence it). Effort: S to M.
 Refined Storage, Mekanism, Immersive Engineering and Super Factory Manager have no 26.x build (Refined Storage and Super
 Factory Manager exist for 26.1.2), so their `-Pincompat` tests are out of the build (`neoforge/build.gradle`, decision
 D5). Corail Tombstone had a 26.2 build (tested on 26.2) but has none for 26.3: `-Pincompat` loads no mod and says so,
-and `validate-all.sh --incompat` reports its two steps SKIP. Bring each back with its Modrinth version id in
-`gradle.properties` (the `incompatMods` map of `neoforge/build.gradle`, `INCOMPAT_MODS` of `validate-all.sh`) when it
-is published for the Minecraft version of the branch. Effort: S each.
+and `validate-all.sh --incompat` reports its two steps SKIP. Checked 2026-11-28: still none. Bring each back with its
+Modrinth version id in `gradle.properties` (the `incompatMods` map of `neoforge/build.gradle`, `INCOMPAT_MODS` of
+`validate-all.sh`) when it is published for the Minecraft version of the branch. Effort: S each.
 
-### Modded preview and modpack runs on 26.x
-`validate-all.sh --modded` (the client smoke with the mods of #81, #94, #117, #76) and `--modpack` are reported SKIP on
-26.2 and 26.3: Ad Astra and Farmer's Delight (NeoForge) have no 26.2 build (Integrated Dynamics and Farmer's Delight
-Refabricated do), and the 1.21.1 pack, Forgeulously Optimized (Sinytra Connector), has no 26.x version. Pick the 26.2
-builds that exist and a 26.2 NeoForge pack. Effort: S to M.
+### Modded preview runs on 26.x
+`validate-all.sh --modded` (the client smoke with the mods of #81, #94, #117, #76) is reported SKIP on 26.2 and 26.3:
+Ad Astra and Farmer's Delight (NeoForge) have no 26.x build (Integrated Dynamics and Farmer's Delight Refabricated
+do). Pick the builds that exist. `--modpack` runs Optimized FPS since 2026-11-28 (the 1.21.1 pack, Forgeulously
+Optimized, with Sinytra Connector, has no 26.x version): a pack of client optimizations, without content mods; a 26.x
+kitchen sink pack would cover more. Effort: S to M.
 
 ### Wireframe preview not checked by the client smoke test on 26.x
 The smoke scenario checks the full (translucent) preview of the deploys and blueprints, not the wireframe preview of a
@@ -108,8 +118,8 @@ capsule too large or with blocks the full preview cannot draw, nor the capture z
 beyond the screenshots. Check them by eye in `docs/MANUAL_VALIDATION.md`, or add a scenario step with a check. Effort: S.
 
 ### REI in a production client
-REI is checked in dev clients only; the production client (`MODPACK=`) leaves the recipe viewer to the pack. Run a pack
-bringing REI. Effort: S.
+REI is checked in dev clients only; the production client (`MODPACK=`) leaves the recipe viewer to the pack, and
+Optimized FPS has none. Run a pack bringing REI. Effort: S.
 
 ### Production NeoForge GameTests depend on NeoForge internals
 `scripts/prod-gametest.sh` relies on undocumented NeoForge behavior: it starts FML's GameTest server entrypoint
@@ -129,11 +139,16 @@ stops and lists the `26.*` names when it does not match). Effort: S.
 Branch `dev-1.26.3` (Capsule 11.0, phase 10 of `docs/port-26.2/PLAN.md`) is ready to be pushed to a `26.3` branch for
 CI once released; `publish.sh` then looks up the CurseForge game version `26.3`, unchecked like `26.2`. Effort: S.
 
-### Iris on NeoForge 26.3 not tested
-No Iris and Sodium pair loads on NeoForge 26.3.0.115 (checked 2026-11-28): Sodium 0.9.3, 0.9.4-beta.1 and 0.9.4-beta.2 declare Iris below
-1.12.1 incompatible and Iris 1.11.7 is the newest for 26.3, while Sodium 0.9.2 crashes the NeoForge client at startup.
-`validate-all.sh --iris` reports `neoforge-iris` SKIP; Fabric is tested. Put the NeoForge jars back in `validate-all.sh`
-when Iris 1.12.1 or later is published for 26.3. Effort: S.
+### Iris in a NeoForge 26.3 dev client
+No Iris and Sodium pair loads in a NeoForge 26.3.0.118 dev client (checked 2026-11-28): Sodium 0.9.3, 0.9.4-beta.1 and
+0.9.4-beta.2 declare Iris below 1.12.1 incompatible and Iris 1.11.7 is the newest for 26.3; Sodium 0.9.2 crashes the
+NeoForge client at startup (its `LevelExtractorMixin` finds no `extractVisibleBlockEntities`, on NeoForge 26.3.0.115
+and 26.3.0.118); the 0.9.3 betas that do not declare it (0.9.3-alpha.1 to beta.2) start with Iris 1.11.7 but draw the
+terrain as a black and white checkerboard. `validate-all.sh --iris` reports `neoforge-iris` SKIP; Fabric is tested,
+and `--modpack` runs Iris 1.11.7 with Sodium 0.9.2 in a production client of NeoForge 26.3.0.64-beta (Optimized FPS
+4.4.0), where they load. Put the NeoForge jars back in `validate-all.sh` when Iris 1.12.1 or later is published for
+26.3. NeoForge 26.3 renamed the property turning off the dev draw validation (`neoforge.disableBlaze3DValidation`,
+set by `-PdisableGlValidation`). Effort: S.
 
 ### Recall box edges hidden with Improved Transparency (26.3)
 With the Improved Transparency option on, the recall box (alpha below 255, `RenderTypes.linesTranslucentNoDepthWrite()`)
