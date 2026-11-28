@@ -31,10 +31,11 @@ neoForge {
             client()
             systemProperty 'capsule.clientsmoke', 'true'
             programArguments.addAll '--width', '1280', '--height', '720'
-            // NeoForge turns on vanilla's GL draw validation in dev runs; Iris 1.11.4 pipelines trip it (an
-            // ArrayIndexOutOfBoundsException in GlCommandEncoder#validateDraw while Iris draws the hand), production
-            // clients never run it. scripts/client-smoke.sh sets it with SHADER_PACK
-            if (project.hasProperty('disableGlValidation')) systemProperty 'neoforge.disableGlValidation', 'true'
+            // NeoForge turns on vanilla's draw validation in dev runs (FrontendGpuDevice.STRICT_VALIDATION on 26.3);
+            // Iris pipelines trip it (on 26.3 "Missing uniform InSampler" in FrontendRenderPass#validateDraw while
+            // Iris samples the center depth before the hand), production clients never run it.
+            // scripts/client-smoke.sh sets it with SHADER_PACK. The property was neoforge.disableGlValidation on 26.2
+            if (project.hasProperty('disableGlValidation')) systemProperty 'neoforge.disableBlaze3DValidation', 'true'
             // staged scenes recorded for the changelog instead of the smoke scenario, see scripts/showcase.sh
             if (project.hasProperty('showcase')) {
                 systemProperty 'capsule.showcase', 'true'
