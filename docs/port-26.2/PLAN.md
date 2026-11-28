@@ -5,7 +5,7 @@ Branches: `dev-1.26.2` for phases 0 to 9, then `dev-1.26.3` (created from `dev-1
 on the whole branch name, so the `dev-*` branches are not built. Push to a `26.2` or `26.3` branch only once the
 definition of done (§8) is met: those branches are built, and published after the manual approval of the `hold` job.
 
-This plan is written for the person or model doing the implementation. Read §1 to §4 before touching code. The
+This plan is written for whoever does the implementation. Read §1 to §4 before touching code. The
 detailed, per-API instructions live in `inventory/` (§2): this file orders the work, settles conflicts between the
 inventories and lists what has to be retested.
 
@@ -61,10 +61,10 @@ judged not relevant. The primers are at
 | `inventory/26.3.md` | 26.2 → 26.3 (phase 10): SDL instead of GLFW, `com.mojang.renderpearl`, order-independent transparency (a crash without OIT pipelines), loot containers and number providers, `recipe_unlocked` `recipes`, recipes as a registry, pack format, whitelist, beds. Checked with javap against the 26.3 jar |
 | `inventory/26.3-loaders-build.md` | 26.3 versions, the toolchain trial (§2), NeoForge 26.2 → 26.3 (`ModConfig.Type` `LOCAL`/`SYNCED`, `neoforge.items` removed, render hooks and Improved Transparency) and Fabric API 0.161 → 0.167 (additions only) |
 | `toolchain-trial/` | The skeleton the toolchain was built with: Capsule's layout (`common` on NeoForm, `neoforge` with ModDevGradle, `fabric` with non-remapping Loom, `buildSrc` conventions). A reference for the phase 0 build files |
-| `central-mirror.init.gradle` | Only for sandboxes where Maven Central answers 429 to Gradle: `./gradlew --init-script docs/port-26.2/central-mirror.init.gradle …` points Central at Google's mirror. Not part of the build |
+| `central-mirror.init.gradle` | Only for environments where Maven Central answers 429 to Gradle: `./gradlew --init-script docs/port-26.2/central-mirror.init.gradle …` points Central at Google's mirror. Not part of the build |
 
-The files mention "other agents": they were written in parallel, one per slice. Where a file says a topic belongs to
-another agent, look for it in the file of the slice in the table above.
+The files were written in parallel, one per slice. Where a file says a topic belongs to another inventory, look for
+it in the file of the slice in the table above.
 
 ## 3. Final form per area (which inventory wins)
 

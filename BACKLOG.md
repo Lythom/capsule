@@ -120,12 +120,10 @@ update can break it. Effort: S per update.
 
 ## Platforms and versions
 
-### Publishing 26.2: CurseForge game version and Jenkinsfile
+### Publishing 26.2: CurseForge game version
 `publish.sh` looks up the CurseForge game version named exactly `26.2`, and that name is not checked (the
 `/api/game/versions` endpoint needs a token): check it, with the token, before the first 26.2 publish (the script
-stops and lists the `26.*` names when it does not match). `Jenkinsfile` still builds branch `1.12` with the old
-single-project layout (`build/libs`, a `sed` of `BUILD_ID`), and CircleCI is the live CI: delete it or rewrite it for
-the multiloader build (`docs/port-26.2/inventory/loaders-build.md` §5.2). Effort: S.
+stops and lists the `26.*` names when it does not match). Effort: S.
 
 ### Publishing 26.3
 Branch `dev-1.26.3` (Capsule 11.0, phase 10 of `docs/port-26.2/PLAN.md`) is ready to be pushed to a `26.3` branch for
