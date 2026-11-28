@@ -2,6 +2,7 @@ package capsule.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -16,14 +17,18 @@ public class RendererUtils {
      * <p>
      * Since 26.3 an outline with alpha below 255 goes to the translucent phase, which Improved Transparency draws in
      * order independent transparency stages: only a render type with OIT pipelines can be drawn there (the client
-     * crashes otherwise), and RenderTypes.lines() has none. Translucent boxes take
-     * RenderTypes.linesTranslucentNoDepthWrite(), which has them; opaque boxes keep RenderTypes.lines().
+     * crashes otherwise), and RenderTypes.lines() has none. With Improved Transparency on, translucent boxes take
+     * RenderTypes.linesTranslucentNoDepthWrite(), which has them, as vanilla's gizmos do; otherwise boxes keep
+     * RenderTypes.lines(). Iris 1.11 has no shader program for linesTranslucentNoDepthWrite ("Missing program
+     * minecraft:pipeline/lines_translucent_no_depth_write in override list"): with a shader pack, which turns
+     * Improved Transparency off, the capture zone and recall boxes drawn with it were invisible.
      *
      * @param argb      color with alpha
      * @param lineWidth 1.21.1's RenderType.lines() used the window-scaled width: Window#getAppropriateLineWidth
      */
     public static void submitLineBox(OrderedSubmitNodeCollector collector, PoseStack poseStack, AABB box, int argb, float lineWidth) {
-        RenderType type = ARGB.alpha(argb) == 255 ? RenderTypes.lines() : RenderTypes.linesTranslucentNoDepthWrite();
+        RenderType type = ARGB.alpha(argb) == 255 || !Minecraft.getInstance().gameRenderer.useImprovedTransparency()
+                ? RenderTypes.lines() : RenderTypes.linesTranslucentNoDepthWrite();
         collector.submitShapeOutline(poseStack, Shapes.create(box), type, argb, lineWidth, false);
     }
 

@@ -14,9 +14,14 @@ import java.util.regex.Pattern;
 
 /**
  * Collects the log events showing a capsule problem: missing models or textures of the capsule namespace, warnings of
- * capsule loggers, and exceptions thrown through capsule code.
+ * capsule loggers, exceptions thrown through capsule code, and pipelines Iris has no shader program for.
  */
 class LogWatcher extends AbstractAppender {
+    /**
+     * Iris draws a render pipeline it has no shader program for without the shader pack: Capsule's boxes drawn with
+     * such a pipeline (vanilla's lines_translucent_no_depth_write on 26.3) did not show with a shader pack.
+     */
+    private static final Pattern IRIS_MISSING_PROGRAM = Pattern.compile("Missing program \\S+ in override list");
     private static final Pattern MISSING_RESOURCE = Pattern.compile("(?i)(model|texture|blockstate|sprite|variant).*capsule:|capsule:.*(model|texture|missing)");
 
     final List<String> problems = new ArrayList<>();
@@ -40,7 +45,7 @@ class LogWatcher extends AbstractAppender {
         String message = event.getMessage().getFormattedMessage();
         String logger = event.getLoggerName() == null ? "" : event.getLoggerName();
         boolean capsuleLogger = logger.startsWith("capsule.") && !logger.startsWith("capsule.clientsmoke");
-        if (capsuleLogger || MISSING_RESOURCE.matcher(message).find() || throwsThroughCapsule(event.getThrown())) {
+        if (capsuleLogger || MISSING_RESOURCE.matcher(message).find() || IRIS_MISSING_PROGRAM.matcher(message).find() || throwsThroughCapsule(event.getThrown())) {
             synchronized (problems) {
                 problems.add("[" + event.getLevel() + "] " + logger + ": " + message
                         + (event.getThrown() == null ? "" : " " + event.getThrown()));
