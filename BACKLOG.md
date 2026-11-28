@@ -25,6 +25,14 @@ The translucent preview is drawn after the translucent terrain: water and staine
 Optional: draw it before the translucent terrain (render stage and depth to
 check). Effort: S to M.
 
+### Full preview drawn pale by Vitrail
+With Vitrail (shader packs on the Vulkan backend) and Complementary Reimagined, the full preview shows the blocks
+almost white, without their colors (client smoke screenshots `*-vitrail/11-*.png`, `14b-*.png`), while the world, the
+boxes and the deployed blocks are drawn by the pack; with Iris the preview pipelines are assigned to Iris programs
+(`IrisCompat`), Vitrail has no such API. Seen on NeoForge and Fabric, 26.2 and 26.3, Vitrail 0.13.0-beta, with the
+pack still compiling some of its programs. Check with a later Vitrail and ask its author how a mod's own pipelines
+should be drawn. Effort: S to M.
+
 ### Wireframe shadows with Iris
 Issues: https://github.com/Lythom/capsule/issues/69
 
@@ -81,7 +89,8 @@ Gradle init script putting a Maven Central mirror first, passed with `GRADLE_ARG
 retry would make clean clones more reliable. Effort: S.
 
 ### EMI on Minecraft 26.x
-EMI has no 26.x build: on 26.2 its plugin (`common/.../plugins/emi/`) and the client smoke `EmiProbe` stay in the
+EMI has no 26.x build (checked 2026-11-28: Modrinth and maven.terraformersmc.com, newest 1.1.24+1.21.1): on 26.2 its
+plugin (`common/.../plugins/emi/`) and the client smoke `EmiProbe` stay in the
 sources, out of the build (a `sourceSets` exclude, decision D4 of `docs/port-26.2/PLAN.md`), and `-PrecipeViewer` and
 the scripts only know JEI and REI. When EMI publishes a 26.x version: compile them again, add `emi` back to
 `-PrecipeViewer`, `client-smoke.sh` and `validate-all.sh`, and port what EMI's API changed. On 1.21.1, EMI's dev runs
@@ -91,14 +100,15 @@ silence it). Effort: S to M.
 ### Known incompatibilities without a 26.2 build
 Refined Storage, Mekanism, Immersive Engineering and Super Factory Manager have no 26.2 build (Refined Storage and Super
 Factory Manager exist for 26.1.2), so their `-Pincompat` tests are out of the 26.2 build (`neoforge/build.gradle`,
-decision D5) and only Corail Tombstone is tested. Bring each back with its Modrinth version id in `gradle.properties`
+decision D5) and only Corail Tombstone is tested. Checked 2026-11-28: still none. Bring each back with its Modrinth version id in `gradle.properties`
 when it is published for the Minecraft version of the branch. Effort: S each.
 
-### Modded preview and modpack runs on 26.2
-`validate-all.sh --modded` (the client smoke with the mods of #81, #94, #117, #76) and `--modpack` are reported SKIP on
-26.2: Ad Astra and Farmer's Delight (NeoForge) have no 26.2 build (Integrated Dynamics and Farmer's Delight
-Refabricated do), and the 1.21.1 pack, Forgeulously Optimized (Sinytra Connector), has no 26.x version. Pick the 26.2
-builds that exist and a 26.2 NeoForge pack. Effort: S to M.
+### Modded preview runs on 26.2
+`validate-all.sh --modded` (the client smoke with the mods of #81, #94, #117, #76) is reported SKIP on 26.2: Ad Astra
+and Farmer's Delight (NeoForge) have no 26.2 build (Integrated Dynamics and Farmer's Delight Refabricated do). Pick the
+26.2 builds that exist. `--modpack` runs Optimized FPS since 2026-11-28 (the 1.21.1 pack, Forgeulously Optimized, with
+Sinytra Connector, has no 26.x version): a pack of client optimizations, without content mods; a 26.x kitchen sink
+pack would cover more. Effort: S to M.
 
 ### Wireframe preview not checked by the client smoke test on 26.2
 The smoke scenario checks the full (translucent) preview of the deploys and blueprints, not the wireframe preview of a
@@ -106,8 +116,8 @@ capsule too large or with blocks the full preview cannot draw, nor the capture z
 beyond the screenshots. Check them by eye in `docs/MANUAL_VALIDATION.md`, or add a scenario step with a check. Effort: S.
 
 ### REI in a production client
-REI is checked in dev clients only; the production client (`MODPACK=`) leaves the recipe viewer to the pack. Run a pack
-bringing REI. Effort: S.
+REI is checked in dev clients only; the production client (`MODPACK=`) leaves the recipe viewer to the pack, and
+Optimized FPS has none. Run a pack bringing REI. Effort: S.
 
 ### Production NeoForge GameTests depend on NeoForge internals
 `scripts/prod-gametest.sh` relies on undocumented NeoForge behavior: it starts FML's GameTest server entrypoint
