@@ -125,7 +125,7 @@ Optimized FPS has none. Run a pack bringing REI. Effort: S.
 `scripts/prod-gametest.sh` relies on undocumented NeoForge behavior: it starts FML's GameTest server entrypoint
 (`net.neoforged.fml.startup.GameTestServer`) on an installed server, and NeoForge never enables GameTests in production
 (`GameTestHooks#isGametestEnabled` gates `RegisterGameTestsEvent` and the GameTest ticker), so the test mod mixin
-`GameTestHooksMixin` forces it on with `-Dcapsule.gametest.production=true`. Works on NeoForge 26.2.0.95 and 26.3.0.115. A NeoForge
+`GameTestHooksMixin` forces it on with `-Dcapsule.gametest.production=true`. Works on NeoForge 26.2.0.95, 26.3.0.115 and 26.3.0.118. A NeoForge
 update can break it. Effort: S per update.
 
 ## Platforms and versions

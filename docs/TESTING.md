@@ -138,8 +138,8 @@ Neither jar contains GameTest code: `unzip -l <jar> | grep -i gametest` prints n
 
 `gametestImplementation` dependencies of the neoforge project are loaded by its dev runs only: SecurityCraft
 v1.10.2.1-beta4 for 26.3 (Modrinth maven, version id in `gradle.properties`) for `SecurityCraftTests`, NeoForge only.
-The dev runs of both loaders load one recipe viewer, JEI by default: `-PrecipeViewer=jei|rei` picks JEI 31.23.0.129 or
-REI 26.3.824 (with Architectury API 22.0.6 and Cloth Config; versions in `gradle.properties`). EMI has no 26.x build
+The dev runs of both loaders load one recipe viewer, JEI by default: `-PrecipeViewer=jei|rei` picks JEI 31.23.0.130 or
+REI 26.3.824 (with Architectury API 22.1.7 and Cloth Config 26.3.161; versions in `gradle.properties`). EMI has no 26.x build
 (`BACKLOG.md`). The Fabric dev runs load Fabric API and Forge Config API Port 26.3.1.
 
 ## Mod interaction tests
@@ -167,7 +167,7 @@ Mods from issues, checked with Capsule (results and versions in `docs/MANUAL_VAL
   ```
   ./gradlew :neoforge:runGameTestServer -PmodCompat -Pincompat -PmodCompatLatest
   ...
-  sophisticated-storage: 26.3-1.5.135.2247 (CJtW97v4), pinned on0Ziwnf
+  sophisticated-storage: 26.3-1.5.135.2247 (CJtW97v4), pinned CJtW97v4
   ...
   -Pincompat: no mod of the known incompatibilities has a build for Minecraft 26.3, none is loaded
   ...
@@ -192,8 +192,11 @@ Mods from issues, checked with Capsule (results and versions in `docs/MANUAL_VAL
   ```
   The packs are searched for the `minecraft_version` of `gradle.properties`. On 1.21.1, `validate-all.sh --modpack`
   used Forgeulously Optimized 1.1.4 (49 mods, NeoForge 21.1.218, Connector 2.0.0-beta.12 with Fabric mods, Sodium,
-  Iris); it has no 26.x version, so on 26.x `--modpack` needs `MODPACK` and is reported SKIP without it (not run on 26.x,
-  `BACKLOG.md`). The game directory is kept in `build/client-smoke/<run>/game`. The recipe
+  Iris); it has no 26.x version. On 26.x it uses Optimized FPS, the most downloaded NeoForge pack of 26.2 and 26.3 on
+  Modrinth (18 mods: Sodium, Iris, Lithium, ModernFix, ImmediatelyFast, Entity Model/Texture Features, Polytone…), with
+  `SHADER_PACK` MakeUp Ultra Fast: 4.4.0 on 26.3 (NeoForge 26.3.0.64-beta, Iris 1.11.7, Sodium 0.9.2), the only Iris
+  run on NeoForge 26.3 (no Iris loads in a NeoForge 26.3.0.118 dev client). The release jar, built against NeoForge
+  26.3.0.118, loads on 26.3.0.64-beta (`neoforge.mods.toml` asks for 26.3 or later). The game directory is kept in `build/client-smoke/<run>/game`. The recipe
   viewer check is left to the pack: the report has a line for each viewer it brings. `EXTRA_MODS` also adds jars to the
   dev client of `scripts/client-smoke.sh`; a mod crashing at startup leaves the client on its crash screen until
   `TIMEOUT`.
@@ -232,33 +235,38 @@ with 1.0.41). IndustrialCraft 2 and Blood Magic have no NeoForge 1.21.1 version 
 
 ### Compatibility matrix (Minecraft 26.3)
 
-Each mod tested on 1.21.1 and 26.2 was tested again with its newest 26.3 build (Modrinth API on 2026-11-23, pinned in
-`gradle.properties` and `validate-all.sh`); a mod without a 26.3 build is not tested. Since it worked on 26.2, it is
-likely to work once it is published for 26.3, but nothing checks it. Result of `validate-all.sh --iris --incompat` on
-2026-11-25 (table in [Everything at once](#everything-at-once)):
+Each mod tested on 1.21.1 and 26.2 was tested again with its newest 26.3 build (Modrinth API and the mavens on
+2026-11-28, pinned in `gradle.properties` and `validate-all.sh`); a mod without a 26.3 build is not tested. Since it
+worked on 26.2, it is likely to work once it is published for 26.3, but nothing checks it. Result of
+`IRIS_PACKS=all validate-all.sh --iris --vulkan --modpack --incompat` on 2026-11-28, with NeoForge 26.3.0.118 and
+Fabric API 0.167.0+26.3 (table in [Everything at once](#everything-at-once)):
 
 | Mod | 26.3 build | Tested by | Result |
 |---|---|---|---|
-| JEI | 31.23.0.129 (beta), NeoForge + Fabric | client smoke, both loaders, Improved Transparency off and on | pass |
-| REI (+ Architectury 22.0.6, Cloth Config) | 26.3.824 (beta on NeoForge) | client smoke, both loaders | pass |
-| EMI | none | — | not tested (no 26.x build; plugin out of the build) |
+| JEI | 31.23.0.130 (beta), NeoForge + Fabric | client smoke, both loaders, Improved Transparency off and on | pass |
+| REI (+ Architectury 22.1.7, Cloth Config 26.3.161) | 26.3.824 (beta on NeoForge) | client smoke, both loaders | pass |
+| EMI | none (checked 2026-11-28: Modrinth and maven.terraformersmc.com, newest 1.1.24+1.21.1) | — | not tested (no 26.x build; plugin out of the build) |
 | SecurityCraft | v1.10.2.1-beta4 (beta, NeoForge) | NeoForge GameTests (`SecurityCraftTests`), dev and release jar | pass |
 | Waystones + Balm (+ Shogi) | 26.3.0.3 / 26.3.0.3 (26.3.0.3) | `-PmodCompat` NeoForge | pass |
-| Sophisticated Storage + Core | 26.3-1.5.134 / 26.3-1.5.42 | `-PmodCompat` NeoForge | pass |
+| Sophisticated Storage + Core | 26.3-1.5.135 / 26.3-1.5.43 | `-PmodCompat` NeoForge | pass |
 | WorldEdit | 7.4.6 | `-PmodCompat` NeoForge (writes the schematic fixtures) | pass |
 | Open Parties and Claims | 0.33.0 (beta), NeoForge + Fabric | `-PmodCompat` both loaders, Fabric release jar | pass |
 | Flan | 26.3-1.12.9, NeoForge + Fabric | `-PmodCompat` both loaders, Fabric release jar | pass |
 | Get Off My Lawn ReServed (+ Polymer 0.18.7+26.3) | 1.22.0+26.3-rc-1 (Fabric; built for 26.3-rc-1, declares `minecraft >=26.2-`) | Fabric release jar with the claim mods | pass: loads on 26.3, `GetOffMyLawnTests` passes |
 | Common Protection API | 2.0.0 | Fabric GameTests (`TestProbe`) | pass |
 | Forge Config API Port | 26.3.1 | every Fabric run | pass |
-| Iris + Sodium (+ MakeUp Ultra Fast 9.5g) | Iris 1.11.7 / Sodium 0.9.2 (Fabric) | client smoke `--iris`, Fabric | pass on Fabric. NeoForge not tested: no pair loads on NeoForge 26.3.0.115 (Sodium 0.9.3 and later refuse Iris below 1.12.1, which does not exist for 26.3; Sodium 0.9.2 crashes the NeoForge client at startup) |
+| Iris + Sodium (+ MakeUp Ultra Fast 9.6a) | Iris 1.11.7 / Sodium 0.9.2 | client smoke `--iris`, Fabric; `--modpack` on NeoForge | pass on Fabric, and on NeoForge 26.3.0.64-beta in Optimized FPS. No pair loads in a NeoForge 26.3.0.118 dev client (Sodium 0.9.3 and later refuse Iris below 1.12.1, which does not exist for 26.3; Sodium 0.9.2 crashes NeoForge 26.3.0.115 and 26.3.0.118 at startup; the 0.9.3 betas that accept Iris 1.11.7 draw the terrain as a checkerboard) |
+| Shader packs with Iris: Complementary Reimagined r5.10, BSL 10.1.8, Photon 1.4 | — | client smoke `--iris` with `IRIS_PACKS=all`, Fabric | pass; the capture zone wireframe is faint with Complementary |
+| Vulkan backend of the game | — | client smoke `--vulkan`, both loaders | pass |
+| Vitrail (+ Complementary Reimagined r5.10) | 0.13.0-beta, NeoForge (Sodium 0.9.3-beta.1) + Fabric (Sodium 0.9.2) | client smoke `--vulkan`, both loaders | pass; the full preview is drawn pale (`BACKLOG.md`) |
+| Optimized FPS (modpack: NeoForge 26.3.0.64-beta, Iris 1.11.7, Sodium 0.9.2, Lithium, ModernFix, ImmediatelyFast, Polytone…) + MakeUp Ultra Fast | 4.4.0 (beta) | client smoke `--modpack`, production NeoForge client | pass (no recipe viewer in the pack) |
 | Corail Tombstone | none (9.9.4 exists for 26.2) | — | not tested (`--incompat` steps SKIP) |
 | Refined Storage | none (3.2.1 exists for 26.1.2) | — | not tested |
 | Mekanism | none | — | not tested |
 | Immersive Engineering | none | — | not tested |
 | Super Factory Manager | none (4.34.0 exists for 26.1.2) | — | not tested |
 | Integrated Dynamics, Ad Astra, Farmer's Delight (`--modded`) | not all of them | — | not tested (`--modded` SKIP) |
-| Forgeulously Optimized 1.1.4 (modpack) | none for 26.x | — | not tested (`--modpack` SKIP) |
+| Forgeulously Optimized 1.1.4 (modpack of 1.21.1) | none for 26.x | — | replaced by Optimized FPS |
 
 The 26.2 results are in this file on branch `dev-1.26.2`.
 
@@ -294,12 +302,19 @@ scripts/client-smoke.sh fabric
   `EXTRA_MODS` must bring Iris and Sodium (or Vitrail and Sodium). `validate-all.sh --iris` uses MakeUp Ultra Fast
   with `TIMEOUT=3000` (llvmpipe is slow with shaders), and the other packs of `IRIS_PACKS` (see
   [Shader packs and the Vulkan backend](#shader-packs-and-the-vulkan-backend)). On
-  NeoForge it also passes `-PdisableGlValidation` (`-Dneoforge.disableGlValidation=true`): NeoForge turns on vanilla's
+  NeoForge it also passes `-PdisableGlValidation` (`-Dneoforge.disableBlaze3DValidation=true` on 26.3,
+  `-Dneoforge.disableGlValidation=true` on 26.2): NeoForge turns on vanilla's
   GL draw validation in dev runs, and Iris 1.11.4's own pipelines fail it on 26.2 (an `ArrayIndexOutOfBoundsException`
   in `GlCommandEncoder#validateDraw` while Iris draws the hand, as soon as the world loads). Production clients never
   run it. Capsule assigns its preview pipelines to Iris programs (`IrisCompat`), otherwise Iris draws the preview
-  without the pack's programs and it is almost invisible. On 26.3 the Iris run is Fabric only (Iris 1.11.7 with
-  Sodium 0.9.2): no Iris and Sodium pair loads on NeoForge 26.3.0.115 (see the compatibility matrix).
+  without the pack's programs and it is almost invisible. On 26.3 the Iris dev runs are Fabric only (Iris 1.11.7 with
+  Sodium 0.9.2): no Iris and Sodium pair loads in a NeoForge 26.3.0.118 dev client (see the compatibility matrix); on
+  26.3 Iris 1.11.7 draws its center depth with a pipeline the draw validation rejects ("Missing uniform InSampler" in
+  `FrontendRenderPass#validateDraw`).
+- `GRAPHICS_API=opengl|vulkan` (default `opengl`) sets the game's graphics API option (`preferredGraphicsBackend` in
+  `options.txt`, "Prefer Vulkan (Experimental)" in the video settings) and fails the run if the log does not say
+  `Using graphics backend Vulkan` (or `OpenGL`). Under Xvfb the Vulkan backend renders with Mesa's lavapipe (Ubuntu
+  package `mesa-vulkan-drivers`; without it the game falls back to OpenGL and the run fails).
 - `EXTRA_MODS` with the mods of the preview issues (`validate-all.sh --modded`): on NeoForge Integrated Dynamics,
   Cyclops Core, Common Capabilities, Integrated Tunnels, Ad Astra, Resourceful Lib, Common Storage Lib, Resourceful
   Config, Farmer's Delight, and Refined Storage 2.0.9, which Integrated Dynamics needs in the NeoForge dev client; on
@@ -365,10 +380,10 @@ packs there. `validate-all.sh` covers:
   Vitrail 0.13.0-beta and Complementary Reimagined (steps `<loader>-vitrail`).
 - `--modpack`: Optimized FPS (Iris, Sodium) with MakeUp Ultra Fast, in a production NeoForge client.
 
-On the Vulkan backend NeoForge 26.2's early loading screen cannot be used: it opens an OpenGL window, on which the
-game fails to make its Vulkan surface (a GLFW error, then the client waits on its error box). `client-smoke.sh` turns
-it off (`earlyWindowControl = false` in `config/fml.toml`) when `GRAPHICS_API=vulkan`; players of NeoForge 26.2 who
-prefer Vulkan have to do the same. Vitrail translates the pack's shaders while the game runs ("Compiling shaders… n/m"
+On 26.3 `--iris` is Fabric only, so the shader setups run on NeoForge 26.3 are Iris in the Optimized FPS pack
+(`--modpack`) and Vitrail on the Vulkan backend (`--vulkan`). NeoForge 26.3's early loading screen works on the Vulkan
+backend (NeoForge 26.2's does not, `client-smoke.sh` turns it off there). On NeoForge, Vitrail 0.13.0-beta runs with
+Sodium 0.9.3-beta.1: 0.9.2 crashes NeoForge 26.3 and 0.9.3-beta.2 and later changed a method Vitrail injects into. Vitrail translates the pack's shaders while the game runs ("Compiling shaders… n/m"
 in the corner of the screenshots), so the first screenshots show the world before every program of the pack is ready.
 
 Not tested: Aetherium (another runner of shader packs on the Vulkan backend, on CurseForge only, not on Modrinth) and
@@ -412,7 +427,7 @@ scripts/prod-smoke.sh neoforge/build/libs/Capsule-neoforge-*.jar fabric/build/li
   [21:46:07] [Server thread/INFO]: Done (3.464s)! For help, type "help"
   	- capsule 26.3-11.0.SNAPSHOT
   	   \-- common-protection-api 2.0.0
-  	- fabric-api 0.166.2+26.3
+  	- fabric-api 0.167.0+26.3
   	- forgeconfigapiport 26.3.1
   [21:46:08] [Server thread/INFO]: /capsule giveEmpty [<size>]
   OK: fabric server booted with Capsule-fabric-26.3-11.0.SNAPSHOT.jar and stopped cleanly
@@ -481,16 +496,17 @@ scripts/prod-gametest.sh neoforge/build/libs/Capsule-neoforge-*.jar fabric/build
 scripts/validate-all.sh            # build, unit tests, GameTests, mod-compat GameTests, release-jar GameTests (Fabric
                                    # also with the claim mods) and their failure proof, prod smoke,
                                    # client smoke × {NeoForge, Fabric} × {JEI, REI, JEI with Improved Transparency}
-scripts/validate-all.sh --iris     # + client smoke with Iris, Sodium and MakeUp Ultra Fast on both loaders
+scripts/validate-all.sh --iris     # + client smoke with Iris, Sodium and MakeUp Ultra Fast (IRIS_PACKS: more packs)
+scripts/validate-all.sh --vulkan   # + client smoke on the Vulkan backend, then with Vitrail and Complementary Reimagined
 scripts/validate-all.sh --modded   # + client smoke with the mods of #81, #94, #117 and #76 (SKIP on 26.x)
-scripts/validate-all.sh --modpack  # + client smoke in a production NeoForge client with MODPACK (SKIP without)
+scripts/validate-all.sh --modpack  # + client smoke in a production NeoForge client with Optimized FPS (or MODPACK)
 scripts/validate-all.sh --incompat # + GameTests with the mods of the known incompatibilities, dev runtime and release jar (SKIP on 26.3)
 scripts/validate-all.sh --all      # everything
 ```
 
 - It works from a clean clone with Java 25 on `PATH` (checked first: the release jars run on real servers with it),
-  `python3`, `curl`, `xvfb-run`, `flock`, Mesa's EGL (`libegl1`, for the clients under Xvfb) and network access. Everything downloaded outside Gradle (servers, installers, mods of
-  the variants, the modpack, the shader pack, by sha1 from Modrinth) is cached in `CAPSULE_CACHE` (default
+  `python3`, `curl`, `xvfb-run`, `flock`, Mesa's EGL (`libegl1`, for the clients under Xvfb), Mesa's lavapipe for `--vulkan` (`mesa-vulkan-drivers`) and network access. Everything downloaded outside Gradle (servers, installers, mods of
+  the variants, the modpack, the shader packs, by sha1 from Modrinth) is cached in `CAPSULE_CACHE` (default
   `~/.cache/capsule-validation`). `GRADLE_ARGS` is added to every Gradle call, `MODPACK` overrides the pack.
   `MODCOMPAT_LATEST=1` runs the mod-compat and incompatibility steps with the newest Modrinth versions of their mods
   (`-PmodCompatLatest` for Gradle, the newest files for the release jar runs).
@@ -499,35 +515,50 @@ scripts/validate-all.sh --all      # everything
 - Logs: `build/validate-all/<step>.log` and `summary.txt`; each client smoke run keeps its screenshots, report and logs
   in `build/client-smoke/<step>/`. Exit code 0 when every step passes.
 - Do not run `./gradlew --stop` while another run uses Gradle on the machine: it kills that run's daemon too.
-- On 26.3, `--iris --incompat` takes about 25 minutes once Gradle is warm. Its summary on 2026-11-25, without the log
-  column (`--modded` and `--modpack` would add SKIP rows). The SKIP rows are the 26.3 gaps of the
-  [compatibility matrix](#compatibility-matrix-minecraft-263): no Iris loads on NeoForge 26.3.0.115, and no mod of the
-  known incompatibilities has a 26.3 build:
+- On 26.3, `IRIS_PACKS=all validate-all.sh --iris --vulkan --modpack --incompat` takes about 45 minutes once Gradle
+  is warm. Its summary on 2026-11-28, without the log column (`--modded` would add SKIP rows). The SKIP rows are the
+  26.3 gaps of the [compatibility matrix](#compatibility-matrix-minecraft-263): no Iris loads in a NeoForge 26.3.0.118
+  dev client (`neoforge-modpack` runs Iris on NeoForge 26.3.0.64-beta), and no mod of the known incompatibilities has a
+  26.3 build:
   ```
-  RESULT STEP                                         TIME  DETAIL                                                                           LOG, SCREENSHOTS
-  PASS   build: jars and loader import check         0m08s  BUILD SUCCESSFUL
-  PASS   unit tests (both loaders)                   0m08s  BUILD SUCCESSFUL
-  PASS   GameTests NeoForge                          0m35s  All 118 required tests passed
-  PASS   GameTests Fabric                            0m27s  All 116 required tests passed
-  PASS   mod-compat GameTests NeoForge               0m37s  All 126 required tests passed
-  PASS   mod-compat GameTests Fabric                 0m32s  All 120 required tests passed
-  PASS   GameTests on the NeoForge release jar       0m27s  OK: All 118 required tests passed on Capsule-neoforge-26.3-11.0.SNAPSHOT.jar
-  PASS   GameTests on the Fabric release jar         0m24s  OK: All 116 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
-  PASS   Fabric release jar with the claim mods      0m25s  OK: All 121 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
-  PASS   NeoForge release jar: failure reported      0m25s  OK: the failing test was reported (exit status 1)
-  PASS   Fabric release jar: failure reported        0m22s  OK: the failing test was reported (exit status 1)
-  PASS   release jars on dedicated servers           0m38s  OK: fabric server booted with Capsule-fabric-26.3-11.0.SNAPSHOT.jar and stopped
-  PASS   client smoke neoforge-jei                   1m25s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke neoforge-rei                   1m25s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-jei                     1m20s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-rei                     1m19s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke neoforge-jei-oit               1m25s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-jei-oit                 1m20s  47 checks passed, 0 failed, 0 skipped
-  SKIP   client smoke neoforge-iris                  0m00s  no Iris and Sodium pair loads on NeoForge 26.3.0.115
-  PASS   client smoke fabric-iris                    1m24s  47 checks passed, 0 failed, 0 skipped
+  RESULT STEP                                         TIME  DETAIL
+  PASS   build: jars and loader import check         0m19s  BUILD SUCCESSFUL
+  PASS   unit tests (both loaders)                   0m35s  BUILD SUCCESSFUL
+  PASS   GameTests NeoForge                          0m49s  All 118 required tests passed
+  PASS   GameTests Fabric                            0m40s  All 116 required tests passed
+  PASS   mod-compat GameTests NeoForge               0m57s  All 126 required tests passed
+  PASS   mod-compat GameTests Fabric                 0m40s  All 120 required tests passed
+  PASS   GameTests on the NeoForge release jar       0m49s  OK: All 118 required tests passed on Capsule-neoforge-26.3-11.0.SNAPSHOT.jar
+  PASS   GameTests on the Fabric release jar         0m34s  OK: All 116 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  PASS   Fabric release jar with the claim mods      0m36s  OK: All 121 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  PASS   NeoForge release jar: failure reported      0m38s  OK: the failing test was reported (exit status 1)
+  PASS   Fabric release jar: failure reported        0m31s  OK: the failing test was reported (exit status 1)
+  PASS   release jars on dedicated servers           0m40s  OK: fabric server booted with Capsule-fabric-26.3-11.0.SNAPSHOT.jar and stopped
+  PASS   client smoke neoforge-jei                   1m35s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-rei                   1m37s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-jei                     1m26s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-rei                     1m27s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-jei-oit               1m32s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-jei-oit                 1m25s  47 checks passed, 0 failed, 0 skipped
+  SKIP   client smoke neoforge-iris                  0m00s  no Iris loads in a NeoForge 26.3.0.118 dev client
+  PASS   client smoke fabric-iris                    1m37s  47 checks passed, 0 failed, 0 skipped
+  SKIP   client smoke neoforge-iris-complementary    0m00s  no Iris loads in a NeoForge 26.3.0.118 dev client
+  PASS   client smoke fabric-iris-complementary      2m02s  47 checks passed, 0 failed, 0 skipped
+  SKIP   client smoke neoforge-iris-bsl              0m00s  no Iris loads in a NeoForge 26.3.0.118 dev client
+  PASS   client smoke fabric-iris-bsl                1m38s  47 checks passed, 0 failed, 0 skipped
+  SKIP   client smoke neoforge-iris-photon           0m00s  no Iris loads in a NeoForge 26.3.0.118 dev client
+  PASS   client smoke fabric-iris-photon             1m30s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-vulkan                1m33s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-vulkan                  1m29s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-vitrail               1m50s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-vitrail                 1m39s  47 checks passed, 0 failed, 0 skipped
   SKIP   incompatibility GameTests NeoForge          0m00s  no mod of the known incompatibilities has a 26.3 build
   SKIP   NeoForge release jar, incompatible mods     0m00s  no mod of the known incompatibilities has a 26.3 build
+  PASS   client smoke neoforge-modpack               1m41s  43 checks passed, 0 failed, 1 skipped
   ```
+- Before the 26.3 fix of the translucent boxes (capture zone, capture animation, deploy destination), Iris drew them
+  with no program on 26.3, so they did not show with a shader pack; the log check now fails on Iris' error for it
+  (`Missing program ... in override list`).
 - On 26.2 the same run passed every step, Iris on NeoForge and Corail Tombstone included; see this file on branch
   `dev-1.26.2`.
 - Upgrading a 26.2 world (2026-11-25, by hand, not scripted): a GameTest written for the occasion, run on a 26.2 dev
