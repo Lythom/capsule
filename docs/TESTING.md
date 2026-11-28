@@ -167,9 +167,11 @@ Mods from issues, checked with Capsule (results and versions in `docs/MANUAL_VAL
   ```
   ./gradlew :neoforge:runGameTestServer -PmodCompat -Pincompat -PmodCompatLatest
   ...
-  sophisticated-storage: 26.3-1.5.134.2242 (on0Ziwnf), pinned on0Ziwnf
+  sophisticated-storage: 26.3-1.5.135.2247 (CJtW97v4), pinned on0Ziwnf
   ...
-  [Server thread/INFO] [minecraft/GameTestServer]: All 123 required tests passed :)
+  -Pincompat: no mod of the known incompatibilities has a build for Minecraft 26.3, none is loaded
+  ...
+  [Server thread/INFO] [minecraft/GameTestServer]: All 124 required tests passed :)
   ```
 - **GameTests on the release jars** with mods: `EXTRA_MODS` of `scripts/prod-gametest.sh`, see
   [GameTests on the release jars](#gametests-on-the-release-jars). Get Off My Lawn (Fabric, #91) is tested there only.
@@ -467,31 +469,43 @@ scripts/validate-all.sh --all      # everything
 - Logs: `build/validate-all/<step>.log` and `summary.txt`; each client smoke run keeps its screenshots, report and logs
   in `build/client-smoke/<step>/`. Exit code 0 when every step passes.
 - Do not run `./gradlew --stop` while another run uses Gradle on the machine: it kills that run's daemon too.
-- On 26.2, `--iris --incompat` (the variants that have 26.2 builds) takes about 20 minutes once Gradle is warm. Its
-  summary on 2026-11-23, without the log column (`--modded` and `--modpack` would add SKIP rows):
+- On 26.3, `--iris --incompat` takes about 25 minutes once Gradle is warm. Its summary on 2026-11-25, without the log
+  column (`--modded` and `--modpack` would add SKIP rows). The SKIP rows are the 26.3 gaps of the
+  [compatibility matrix](#compatibility-matrix-minecraft-263): no Iris loads on NeoForge 26.3.0.115, and no mod of the
+  known incompatibilities has a 26.3 build:
   ```
-  RESULT STEP                                         TIME  DETAIL
-  PASS   build: jars and loader import check         0m10s  BUILD SUCCESSFUL
-  PASS   unit tests (both loaders)                   0m22s  BUILD SUCCESSFUL
-  PASS   GameTests NeoForge                          0m30s  All 114 required tests passed
-  PASS   GameTests Fabric                            0m25s  All 112 required tests passed
-  PASS   mod-compat GameTests NeoForge               0m35s  All 122 required tests passed
-  PASS   mod-compat GameTests Fabric                 0m27s  All 116 required tests passed
-  PASS   GameTests on the NeoForge release jar       0m25s  OK: All 114 required tests passed on Capsule-neoforge-26.2-10.0.SNAPSHOT.jar
-  PASS   GameTests on the Fabric release jar         0m22s  OK: All 112 required tests passed on Capsule-fabric-26.2-10.0.SNAPSHOT.jar
-  PASS   Fabric release jar with the claim mods      0m25s  OK: All 117 required tests passed on Capsule-fabric-26.2-10.0.SNAPSHOT.jar
-  PASS   NeoForge release jar: failure reported      0m23s  OK: the failing test was reported (exit status 1)
-  PASS   Fabric release jar: failure reported        0m21s  OK: the failing test was reported (exit status 1)
-  PASS   release jars on dedicated servers           0m36s  OK: fabric server booted with Capsule-fabric-26.2-10.0.SNAPSHOT.jar and stopped
-  PASS   client smoke neoforge-jei                   1m22s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke neoforge-rei                   1m21s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-jei                     1m16s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-rei                     1m16s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke neoforge-iris                  1m27s  47 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-iris                    1m20s  47 checks passed, 0 failed, 0 skipped
-  PASS   incompatibility GameTests NeoForge          0m33s  All 115 required tests passed
-  PASS   NeoForge release jar, incompatible mods     0m25s  OK: All 115 required tests passed on Capsule-neoforge-26.2-10.0.SNAPSHOT.jar
+  RESULT STEP                                         TIME  DETAIL                                                                           LOG, SCREENSHOTS
+  PASS   build: jars and loader import check         0m08s  BUILD SUCCESSFUL
+  PASS   unit tests (both loaders)                   0m08s  BUILD SUCCESSFUL
+  PASS   GameTests NeoForge                          0m35s  All 116 required tests passed
+  PASS   GameTests Fabric                            0m27s  All 114 required tests passed
+  PASS   mod-compat GameTests NeoForge               0m37s  All 124 required tests passed
+  PASS   mod-compat GameTests Fabric                 0m32s  All 118 required tests passed
+  PASS   GameTests on the NeoForge release jar       0m27s  OK: All 116 required tests passed on Capsule-neoforge-26.3-11.0.SNAPSHOT.jar
+  PASS   GameTests on the Fabric release jar         0m24s  OK: All 114 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  PASS   Fabric release jar with the claim mods      0m25s  OK: All 119 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  PASS   NeoForge release jar: failure reported      0m25s  OK: the failing test was reported (exit status 1)
+  PASS   Fabric release jar: failure reported        0m22s  OK: the failing test was reported (exit status 1)
+  PASS   release jars on dedicated servers           0m38s  OK: fabric server booted with Capsule-fabric-26.3-11.0.SNAPSHOT.jar and stopped
+  PASS   client smoke neoforge-jei                   1m25s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-rei                   1m25s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-jei                     1m20s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-rei                     1m19s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-jei-oit               1m25s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-jei-oit                 1m20s  47 checks passed, 0 failed, 0 skipped
+  SKIP   client smoke neoforge-iris                  0m00s  no Iris and Sodium pair loads on NeoForge 26.3.0.115
+  PASS   client smoke fabric-iris                    1m24s  47 checks passed, 0 failed, 0 skipped
+  SKIP   incompatibility GameTests NeoForge          0m00s  no mod of the known incompatibilities has a 26.3 build
+  SKIP   NeoForge release jar, incompatible mods     0m00s  no mod of the known incompatibilities has a 26.3 build
   ```
+- On 26.2 the same run passed every step, Iris on NeoForge and Corail Tombstone included; see this file on branch
+  `dev-1.26.2`.
+- Upgrading a 26.2 world (2026-11-25, by hand, not scripted): a GameTest written for the occasion, run on a 26.2 dev
+  server, left capsules (captured, reward, empty, linked, one-use, blueprint, loot blueprint) in a chest and two capture
+  bases (one holding a linked capsule) in a flat world; the same world opened by a 26.3 dev server, where a second
+  GameTest found every capsule in its state, deployed each one (blocks, chest content, item frame), charged and deployed
+  the blueprint, captured with the empty capsule and had the capture base deploy its capsule on a redstone signal:
+  every check passed.
 - On 1.21.1, `--all` (with EMI, the modded blocks, the modpack and the four other incompatible mods) passed every step;
   see this file on branch `1.21.1`.
 
