@@ -6,20 +6,24 @@ set -uo pipefail
 # =============================================================================
 #
 # Usage:
-#   scripts/validate-all.sh [--iris] [--modded] [--modpack] [--incompat] [--multiplayer] [--all]
+#   scripts/validate-all.sh [--iris] [--vulkan] [--modded] [--modpack] [--incompat] [--multiplayer] [--all]
 #
 # Runs, in order: the build (jars, loader import check), the unit tests, the GameTests of
 # each loader, the mod-compat GameTests (-PmodCompat) of each loader, the GameTests on the
 # release jars (scripts/prod-gametest.sh, on Fabric also with the claim mods) and its failure
 # proof, the release jars on real servers (scripts/prod-smoke.sh), and the client smoke test
 # of each loader with JEI and REI (scripts/client-smoke.sh). Slower variants, off by default:
-#   --iris     client smoke with Iris, Sodium and the MakeUp Ultra Fast shader pack
+#   --iris     client smoke with Iris, Sodium and a shader pack on both loaders, for each pack of IRIS_PACKS
+#              (space separated names of the SHADER_PACKS table below, default "makeup"; "all" for every one:
+#              MakeUp Ultra Fast, Complementary Reimagined, BSL, Photon)
+#   --vulkan   client smoke on the Vulkan backend of the game (lavapipe under Xvfb, package mesa-vulkan-drivers) on
+#              both loaders, then with Vitrail, which draws Complementary Reimagined there
 #   --modded   client smoke with the mods of the modded block issues (#81, #94, #117, #76):
 #              not available on Minecraft 26.2 yet (Ad Astra and Farmer's Delight have no
 #              26.2 build), the step is reported SKIP
 #   --modpack  client smoke in a production NeoForge client with a modpack (MODPACK, a
-#              Modrinth slug[:version id] or a .mrpack file). No default on 26.2: the 1.21.1
-#              pack (Forgeulously Optimized) has no 26.x version, the step is SKIP without MODPACK
+#              Modrinth slug[:version id] or a .mrpack file), default Optimized FPS, the most downloaded
+#              NeoForge 26.2 pack on Modrinth (Iris and Sodium), with the MakeUp Ultra Fast shader pack
 #   --incompat GameTests with the mod of the known incompatibilities that has a 26.2 build
 #              (Corail Tombstone, -Pincompat), also on the NeoForge release jar
 #   --multiplayer  two production clients on a dedicated server through a link with latency
@@ -46,16 +50,17 @@ LOCK=/tmp/capsule-heavy.lock
 GRADLE=(./gradlew ${GRADLE_ARGS:-})
 COMPAT=(${MODCOMPAT_LATEST:+-PmodCompatLatest})
 
-IRIS='' MODDED='' MODPACK_RUN='' INCOMPAT='' MULTIPLAYER=''
+IRIS='' VULKAN='' MODDED='' MODPACK_RUN='' INCOMPAT='' MULTIPLAYER=''
 for arg in "$@"; do
     case "$arg" in
         --iris) IRIS=1 ;;
+        --vulkan) VULKAN=1 ;;
         --modded) MODDED=1 ;;
         --modpack) MODPACK_RUN=1 ;;
         --incompat) INCOMPAT=1 ;;
         --multiplayer) MULTIPLAYER=1 ;;
-        --all) IRIS=1 MODDED=1 MODPACK_RUN=1 INCOMPAT=1 MULTIPLAYER=1 ;;
-        *) sed -n '7,32p' "$0"; exit 1 ;;
+        --all) IRIS=1 VULKAN=1 MODDED=1 MODPACK_RUN=1 INCOMPAT=1 MULTIPLAYER=1 ;;
+        *) sed -n '7,34p' "$0"; exit 1 ;;
     esac
 done
 for tool in java python3 curl xvfb-run flock; do
@@ -167,14 +172,54 @@ for loader in neoforge fabric; do
     done
 done
 
+# Shader packs (Modrinth, name:sha1), the most downloaded ones with a 26.x version: MakeUp Ultra Fast 9.6a (the light
+# one, the default), Complementary Reimagined r5.10, BSL 10.1.8, Photon 1.4
+SHADER_PACKS=(makeup:15a581d5aa92cad742c079dd768aae59e0cd379a complementary:ce5f303920c12f858c6b4c27a521fe7a1ba70aea
+    bsl:e89818c8827d0131c102fb480c3c3446624db0df photon:96c7730f5891a42e39bbf1f0f5a98fa99628a7fe)
+IRIS_PACKS="${IRIS_PACKS:-makeup}"
+[ "$IRIS_PACKS" != all ] || IRIS_PACKS="${SHADER_PACKS[*]%%:*}"
+
+# shader_pack <name>: the zip of that pack of SHADER_PACKS, downloaded to the cache
+shader_pack() {
+    local entry
+    for entry in "${SHADER_PACKS[@]}"; do
+        [ "${entry%%:*}" = "$1" ] || continue
+        mods "$CACHE/shaderpacks/$1" "${entry#*:}"
+        ls "$CACHE/shaderpacks/$1"/*.zip
+        return
+    done
+    echo "Unknown shader pack $1 (known: ${SHADER_PACKS[*]%%:*})" >&2
+    return 1
+}
+
 if [ -n "$IRIS" ]; then
-    # Iris 1.11.4 and Sodium 0.9.2 for 26.2, MakeUp Ultra Fast 9.5g
+    # Iris 1.11.4 and Sodium 0.9.2 for 26.2 (Sodium 0.9.4-beta.1 refuses Iris below 1.11.5)
     mods "$CACHE/iris/neoforge" decfbe06505849620da8f1381c88af1e122ecdd3 e0a7838c8f733fecf0f2cb729e3439f70c21809f
     mods "$CACHE/iris/fabric" bd0b24731a94b8fe164531e6345718d30ab08ed2 62a70961a5b3e06938e06ab5f2dc4c5a51cf3323
-    mods "$CACHE/iris/pack" 57938ae6e1c83a2758b2e5dab80061d5002e88e7
+    for pack in $IRIS_PACKS; do
+        pack_zip="$(shader_pack "$pack")" || exit 1
+        # MakeUp keeps the step names of the runs before the other packs: <loader>-iris, then <loader>-iris-<pack>
+        suffix="-$pack"
+        [ "$pack" != makeup ] || suffix=''
+        for loader in neoforge fabric; do
+            smoke "$loader-iris$suffix" "$loader" jei TIMEOUT=3000 SHADER_PACK="$pack_zip" \
+                EXTRA_MODS="$(ls "$CACHE/iris/$loader"/*.jar | tr '\n' ' ')"
+        done
+    done
+fi
+
+if [ -n "$VULKAN" ]; then
+    # The game's own Vulkan backend ("Prefer Vulkan (Experimental)"), then Vitrail 0.13.0-beta, which draws OptiFine
+    # format packs there (Complementary Reimagined), with Sodium 0.9.2, which it requires
     for loader in neoforge fabric; do
-        smoke "$loader-iris" "$loader" jei TIMEOUT=3000 SHADER_PACK="$(ls "$CACHE"/iris/pack/*.zip)" \
-            EXTRA_MODS="$(ls "$CACHE/iris/$loader"/*.jar | tr '\n' ' ')"
+        smoke "$loader-vulkan" "$loader" jei GRAPHICS_API=vulkan
+    done
+    mods "$CACHE/vitrail/neoforge" f928198a74822505f539197cfb58475e8d954e98 e0a7838c8f733fecf0f2cb729e3439f70c21809f
+    mods "$CACHE/vitrail/fabric" f928198a74822505f539197cfb58475e8d954e98 62a70961a5b3e06938e06ab5f2dc4c5a51cf3323
+    pack_zip="$(shader_pack complementary)" || exit 1
+    for loader in neoforge fabric; do
+        smoke "$loader-vitrail" "$loader" jei GRAPHICS_API=vulkan TIMEOUT=3000 SHADER_PACK="$pack_zip" \
+            EXTRA_MODS="$(ls "$CACHE/vitrail/$loader"/*.jar | tr '\n' ' ')"
     done
 fi
 
@@ -198,7 +243,9 @@ if [ -n "$MODPACK_RUN" ]; then
     if [ -n "${MODPACK:-}" ]; then
         smoke neoforge-modpack neoforge jei MODPACK="$MODPACK"
     else
-        skip neoforge-modpack "client smoke neoforge-modpack" "no MODPACK given (no 26.2 version of the 1.21.1 pack)"
+        # Optimized FPS 4.3.0 (NeoForge 26.2.0.88, Iris 1.11.4, Sodium 0.9.2) with MakeUp Ultra Fast on. The 1.21.1
+        # pack, Forgeulously Optimized, has no 26.x version
+        smoke neoforge-modpack neoforge jei MODPACK=optimized-fps:kdmJOWvh TIMEOUT=3000 SHADER_PACK="$(shader_pack makeup)"
     fi
 fi
 

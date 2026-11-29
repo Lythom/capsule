@@ -208,7 +208,9 @@ Screenshots of each run in `build/multiplayer/<run>/`, reviewed visually: `a-01-
 - Claim mod configurations other than the defaults (Open Parties and Claims item use exceptions, Flan and Get Off My
   Lawn admin modes), and the claim mods without adapter (FTB Chunks, Cadmus).
 - Sounds (no sound device in the container) and keyboard/mouse feel: rotation and mirror controls, relabel GUI.
-- Other shader packs than MakeUp Ultra Fast; OptiFine does not exist for 1.21.1.
+- A look at the shader pack screenshots after a rendering change: on 26.x `validate-all.sh --iris` with
+  `IRIS_PACKS=all` and `--vulkan` also run Complementary Reimagined, BSL and Photon with Iris, and Complementary
+  Reimagined with Vitrail (`docs/TESTING.md`); OptiFine does not exist for 1.21.1 or 26.x.
 - REI and EMI in a production client or modpack.
 - Fabric: blueprint material sources in modded storages (Transfer API).
 - Mob Grinding Utils (#81) once it has a 1.21.1 build.
