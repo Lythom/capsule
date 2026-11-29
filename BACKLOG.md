@@ -102,7 +102,7 @@ retry would make clean clones more reliable. Effort: S.
 ### EMI on Minecraft 26.x
 EMI has no 26.x build (checked 2026-11-28: Modrinth and maven.terraformersmc.com, newest 1.1.24+1.21.1): on 26.2 its
 plugin (`common/.../plugins/emi/`) and the client smoke `EmiProbe` stay in the
-sources, out of the build (a `sourceSets` exclude, decision D4 of `docs/port-26.2/PLAN.md`), and `-PrecipeViewer` and
+sources, out of the build (a `sourceSets` exclude), and `-PrecipeViewer` and
 the scripts only know JEI and REI. When EMI publishes a 26.x version: compile them again, add `emi` back to
 `-PrecipeViewer`, `client-smoke.sh` and `validate-all.sh`, and port what EMI's API changed. On 1.21.1, EMI's dev runs
 warn about untranslated `#c:ingots/*` tags of the addon recipes (harmless; `tag.item.c.ingots.*` translations would
@@ -110,8 +110,8 @@ silence it). Effort: S to M.
 
 ### Known incompatibilities without a 26.2 build
 Refined Storage, Mekanism, Immersive Engineering and Super Factory Manager have no 26.2 build (Refined Storage and Super
-Factory Manager exist for 26.1.2), so their `-Pincompat` tests are out of the 26.2 build (`neoforge/build.gradle`,
-decision D5) and only Corail Tombstone is tested. Checked 2026-11-28: still none. Bring each back with its Modrinth version id in `gradle.properties`
+Factory Manager exist for 26.1.2), so their `-Pincompat` tests are out of the 26.2 build (`neoforge/build.gradle`)
+and only Corail Tombstone is tested. Checked 2026-11-28: still none. Bring each back with its Modrinth version id in `gradle.properties`
 when it is published for the Minecraft version of the branch. Effort: S each.
 
 ### Modded preview runs on 26.2
@@ -145,7 +145,7 @@ update can break it. Effort: S per update.
 stops and lists the `26.*` names when it does not match). Effort: S.
 
 ### Minecraft 26.3
-Phase 10 of `docs/port-26.2/PLAN.md`: branch `dev-1.26.3`, Capsule 11.0. Effort: M.
+Branch `dev-1.26.3`, Capsule 11.0. Effort: M.
 
 ### Multi-version builds with Stonecutter
 Targets: 1.21.1 (NeoForge + Fabric), 1.20.1 (Forge + Fabric), 26.1.2 and 26.2 (NeoForge + Fabric). Older versions
