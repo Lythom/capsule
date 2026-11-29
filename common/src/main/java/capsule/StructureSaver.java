@@ -107,8 +107,20 @@ public class StructureSaver {
         if (legacyItemOccupied != null) occupiedPositions = legacyItemOccupied;
         List<BlockPos> transferedPositions = template.snapshotBlocksFromWorld(worldserver, startPos, new BlockPos(size, size, size), occupiedPositions,
                 excluded, outCapturedEntities);
-        Predicate<BlockPos> denied = Claims.denied(worldserver, transferedPositions, player);
+        // the entities are checked with the blocks, at their block position: a zone holding only entities is checked too
+        List<BlockPos> entityPositions = template.entities.stream().map(entity -> startPos.offset(entity.blockPos)).toList();
+        List<BlockPos> checkedPositions = new ArrayList<>(transferedPositions);
+        checkedPositions.addAll(entityPositions);
+        Predicate<BlockPos> denied = Claims.denied(worldserver, checkedPositions, player);
         if (denied == null) return null;
+        // entities on denied positions stay in the world and out of the template, as the blocks there. The template
+        // lists the captured entities in the same order
+        for (int i = entityPositions.size() - 1; i >= 0; i--) {
+            if (denied.test(entityPositions.get(i))) {
+                template.entities.remove(i);
+                outCapturedEntities.remove(i);
+            }
+        }
         template.removeOccupiedPositions();
         if (player != null) template.setAuthor(player.getGameProfile().name());
         boolean writingOK = templatemanager.writeToFile(Identifier.parse(capsuleStructureId));
@@ -347,7 +359,9 @@ public class StructureSaver {
         }
 
         // check if claim mods let the player place every block
-        List<BlockPos> expectedOut = template.calculateDeployPositions(playerWorld, dest, placementsettings);
+        List<BlockPos> expectedOut = new ArrayList<>(template.calculateDeployPositions(playerWorld, dest, placementsettings));
+        // and every entity, also for a capsule holding only entities
+        expectedOut.addAll(template.calculateEntityDeployPositions(playerWorld, dest, placementsettings));
         Predicate<BlockPos> claimed = Claims.denied(playerWorld, expectedOut, player);
         if (claimed == null) return false;
         if (!canPlace(playerWorld, expectedOut, claimed)) {

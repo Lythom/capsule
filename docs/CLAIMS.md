@@ -56,8 +56,11 @@ computed before the capture or deploy touches any block:
 3. The test of a position is a chunk lookup in the adapter claims, then one probe query up to the largest survival capsule, a lookup in the
    column results above.
 
-The capture removes only the allowed positions (protected blocks stay in the world and leave the template);
-a deploy, or the undeploy of a blueprint, is refused with "not allowed" if any position is denied, and the player gets
+The capture removes only the allowed positions (protected blocks stay in the world and leave the template), and the
+entities it takes (armor stands, item frames, paintings, minecarts, boats) are checked at their block position with the
+blocks: those on protected positions stay too, also when the captured zone holds no block. A capture refused
+everywhere leaves the capsule linked to an empty template. A deploy, or the undeploy of a blueprint, is refused with
+"not allowed" if any position is denied, the positions of the entities it would place included, and the player gets
 no other message.
 
 ### Cost
@@ -228,6 +231,9 @@ column above.
   inside a claim open to everybody, a capture base placed before 9.1, a vanilla dispenser and a capture without player
   are refused, and outside it the base and the dispenser deploy; the placer is saved with the base and a deployed base
   acts for its deployer.
+- `ClaimTests.claimsKeepTheirEntities`: another player's capture leaves the armor stands of the claim in place and out
+  of the template, the one on a claimed block and the one alone in a zone without block; a capsule holding only an
+  armor stand cannot deploy it in the claim of another player, its owner can.
 - `ClaimTests.refusedBlueprintsOnlyGiveTheClaimMessage`: a stranger's blueprint undeploy and deploy in a claim, refused
   by the claim or by an adapter that fails, leave the blocks and only tell "not allowed" or that the claims cannot be
   checked, not that the area does not match the blueprint.

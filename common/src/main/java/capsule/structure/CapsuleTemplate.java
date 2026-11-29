@@ -832,6 +832,14 @@ public class CapsuleTemplate {
         return out;
     }
 
+    /**
+     * The block positions of the entities of a future deployment, as addEntitiesToWorld places them.
+     */
+    public List<BlockPos> calculateEntityDeployPositions(LevelAccessor level, BlockPos deployPos, StructurePlaceSettings placementSettings) {
+        if (size == null) return List.of();
+        return processEntityInfos(this, level, deployPos, placementSettings, this.entities).stream().map(info -> BlockPos.containing(info.pos)).toList();
+    }
+
     public static BlockPos recenterRotation(int extendSize, StructurePlaceSettings placement) {
         return CapsuleTemplate.calculateRelativePosition(placement, new BlockPos(-extendSize, 0, -extendSize)).offset(new BlockPos(extendSize, 0, extendSize));
     }
