@@ -22,6 +22,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -37,6 +39,7 @@ import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -268,6 +271,47 @@ public class ClaimTests {
             helper.assertBlockNotPresent(Blocks.STONE, 1, 1, 2);
         } finally {
             Claims.unregister(claim);
+            CapsuleTestUtils.removePlayer(owner);
+            CapsuleTestUtils.removePlayer(other);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Entities (armor stands, item frames, minecarts...) on claimed positions stay in the world and out of the template,
+     * as the blocks there, also in a zone holding no block; a capsule holding only entities cannot deploy them in the
+     * claim of another player either.
+     */
+    @GameTest(template = "empty", batch = "claims")
+    public static void claimsKeepTheirEntities(GameTestHelper helper) {
+        ServerPlayer owner = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
+        ServerPlayer other = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 0));
+        TestClaim claim = new TestClaim(helper, new BlockPos(0, 1, 0), new BlockPos(8, 4, 8), owner.getUUID());
+        Claims.register(claim);
+        helper.setBlock(2, 1, 2, Blocks.STONE);
+        ArmorStand onBlock = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(2, 2, 2));
+        ArmorStand alone = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(6, 1, 6));
+        try {
+            ItemStack capsule = CapsuleTestUtils.emptyCapsule(3);
+            Capsule.captureAtPosition(capsule, other, 3, helper.getLevel(), helper.absolutePos(new BlockPos(1, 1, 1)));
+            helper.assertBlockPresent(Blocks.STONE, 2, 1, 2);
+            assertTrue(helper, !onBlock.isRemoved(), "the armor stand on a claimed block should stay, it was captured");
+            ItemStack entitiesOnly = CapsuleTestUtils.emptyCapsule(3);
+            Capsule.captureAtPosition(entitiesOnly, other, 3, helper.getLevel(), helper.absolutePos(new BlockPos(5, 1, 5)));
+            assertTrue(helper, !alone.isRemoved(), "the armor stand alone in a claimed zone should stay, it was captured");
+            assertTrue(helper, StructureSaver.getTemplate(entitiesOnly, helper.getLevel()).getRight().entities.isEmpty(), "the refused armor stand should not be in the template");
+
+            ItemStack ownerCapsule = CapsuleTestUtils.emptyCapsule(3);
+            assertTrue(helper, Capsule.captureAtPosition(ownerCapsule, owner, 3, helper.getLevel(), helper.absolutePos(new BlockPos(5, 1, 5))), "capture should run");
+            assertTrue(helper, alone.isRemoved(), "the owner captures the armor stand");
+            assertTrue(helper, !CapsuleTestUtils.deploy(helper, ownerCapsule, new BlockPos(2, 0, 6), other), "another player cannot deploy the armor stand in the claim");
+            assertTrue(helper, helper.getLevel().getEntitiesOfClass(ArmorStand.class, new AABB(helper.absolutePos(new BlockPos(1, 1, 5))).inflate(2)).isEmpty(),
+                    "no armor stand should be deployed");
+            assertTrue(helper, CapsuleTestUtils.deploy(helper, ownerCapsule, new BlockPos(2, 0, 6), owner), "the owner deploys it");
+        } finally {
+            Claims.unregister(claim);
+            onBlock.discard();
+            helper.getLevel().getEntitiesOfClass(ArmorStand.class, new AABB(helper.absolutePos(BlockPos.ZERO)).inflate(10)).forEach(ArmorStand::discard);
             CapsuleTestUtils.removePlayer(owner);
             CapsuleTestUtils.removePlayer(other);
         }

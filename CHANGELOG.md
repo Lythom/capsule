@@ -23,6 +23,7 @@
 - Fix blueprint undeploys destroying the items held by blocks that do not keep them in an `Items` list: lectern books, jukebox records, decorated pot items and mod inventories (Modular Machinery Reborn item buses...). The undeploy is refused while a block of the blueprint holds an item, whatever its NBT key; items in the NBT that `blueprint_whitelist.json` keeps (`keepNBT`) are part of the blueprint and do not count
 - Fix server crash or kick with install paths containing reserved Windows names, e.g. Flatpak ATLauncher (#125) (thanks to [supC-dev on github](https://github.com/supC-dev))
 - Fix furnaces dropping their stored experience on every capture (#122)
+- Fix captures taking the entities (armor stands, item frames, paintings, minecarts) of a claim that the player may not change: they are checked with the blocks and stay in place, also in a zone without blocks, and a capsule holding only entities can no longer deploy them in another player's claim
 - Fix SecurityCraft blocks being captured by players who do not own them (#119) (thanks to [Servaris1111 on github](https://github.com/Servaris1111))
 - Fix deploys floating above snow layers and grass (#116) (thanks to [Lothrazar on github](https://github.com/Lothrazar))
 - Fix starter and reward capsules sharing block entity data with their template, which emptied Sophisticated Storage containers (#115) (thanks to [MythCracker on github](https://github.com/MythCracker))
