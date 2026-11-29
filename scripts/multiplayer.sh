@@ -108,6 +108,7 @@ cat > "$OUT/server/server.properties" << EOF
 server-port=$SERVER_PORT
 online-mode=false
 enforce-secure-profile=false
+white-list=false
 spawn-protection=0
 allow-flight=true
 gamemode=creative
