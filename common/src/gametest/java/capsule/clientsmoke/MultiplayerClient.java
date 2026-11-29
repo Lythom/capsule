@@ -11,6 +11,7 @@ import capsule.helpers.NBTHelper;
 import capsule.helpers.Spacial;
 import capsule.items.CapsuleItem;
 import capsule.items.CapsuleItem.CapsuleState;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -34,7 +35,6 @@ import net.minecraft.world.phys.HitResult;
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
@@ -433,7 +433,7 @@ public class MultiplayerClient {
             }
             scenario.run("screenshot", () -> screenshot("label-gui"))
                     .sleep(2)
-                    .run("enter", () -> mc().gui.screen().keyPressed(new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0)))
+                    .run("enter", () -> mc().gui.screen().keyPressed(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)))
                     .await("closed", WAIT, () -> mc().gui.screen() == null);
             scenario.await("label on the server", WAIT, () -> answered("label"))
                     .run("timing", () -> time("A: label typed → label on the server", "A-label-typed", MultiplayerBus.event("label").time()))
@@ -646,7 +646,8 @@ public class MultiplayerClient {
                     scenario.check(mod + ": " + what + (deploys ? " deploys" : " is refused"),
                             placerOffline && result.equals(deploys ? "deployed" : "refused"), String.join(" ", v));
                 });
-        awaitBlocksMatchSince(id, me + ": " + mod + ", capture base powered → blocks as on the server", true);
+        // a refused base is answered once it had the time to fire: only a deploy is timed
+        awaitBlocksMatchSince(id, me + ": " + mod + ", capture base " + name + " powered → blocks as on the server", deploys);
         scenario.sleep(5).run("screenshot", () -> screenshot(id));
     }
 

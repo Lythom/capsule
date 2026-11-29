@@ -1,12 +1,13 @@
 # Testing
 
 `scripts/validate-all.sh` runs every automated layer and prints one PASS/FAIL summary with the paths of the logs and
-screenshots (`--all` adds the Iris, modded blocks and modpack client runs): see [Everything at once](#everything-at-once).
+screenshots (`--all` adds the Iris, modded blocks, modpack and multiplayer runs): see [Everything at once](#everything-at-once).
 
-Five automated layers: JUnit unit tests and GameTests run on both loaders on every `./gradlew build`; the GameTests
+Six automated layers: JUnit unit tests and GameTests run on both loaders on every `./gradlew build`; the GameTests
 also run against the release jars on real servers; the production jar smoke test boots the built jars on real servers;
-the client smoke test plays a scenario in a real client, with JEI or REI, and takes screenshots. What remains
-manual is listed in `docs/MANUAL_VALIDATION.md`.
+the client smoke test plays a scenario in a real client, with JEI or REI, and takes screenshots; the multiplayer test
+plays a scenario with two production clients on a real server through a link with latency, claim mods included. What
+remains manual is listed in `docs/MANUAL_VALIDATION.md`.
 
 Minecraft 26.3, the mod and Gradle run on Java 25: the Gradle launcher starts its daemon on a Java 25 found on the
 machine, or downloads one (`gradle/gradle-daemon-jvm.properties`, kept in `~/.gradle/jdks`), and compiles and runs the
@@ -33,16 +34,17 @@ the release jar in real servers and clients. They are never published: CI publis
 | `./gradlew build` | compile, jars, and `check` of every project: loader import check, unit tests and GameTests of both loaders | non-zero if anything fails |
 | `./gradlew check --continue` | every test layer, reporting all of them even if one fails | |
 | `./gradlew :neoforge:test` / `:fabric:test` | JUnit tests of `common/src/test/java` on one loader | non-zero if a test fails |
-| `./gradlew :neoforge:runGameTestServer` | the 118 NeoForge GameTests (115 common + 2 SecurityCraft + vanilla's `minecraft:always_pass`) on a headless server | number of failed required tests |
-| `./gradlew :neoforge:runGameTestServer -PmodCompat` | the same plus the Waystones (2), Sophisticated Storage, WorldEdit, Open Parties and Claims and Flan tests (126) | number of failed required tests |
-| `./gradlew :neoforge:runGameTestServer -Pincompat` | the same plus the tests of the [known incompatibilities](#known-incompatibilities) that have a build for the Minecraft version: none on 26.3, so the same 118 | number of failed required tests |
-| `./gradlew :fabric:runGameTestServer` | the 116 Fabric GameTests (115 common + `minecraft:always_pass`) on a headless Fabric server | number of failed required tests |
-| `./gradlew :fabric:runGameTestServer -PmodCompat` | the same plus the Open Parties and Claims and Flan tests (120) | number of failed required tests |
+| `./gradlew :neoforge:runGameTestServer` | the 119 NeoForge GameTests (116 common + 2 SecurityCraft + vanilla's `minecraft:always_pass`) on a headless server | number of failed required tests |
+| `./gradlew :neoforge:runGameTestServer -PmodCompat` | the same plus the Waystones (2), Sophisticated Storage, WorldEdit, Open Parties and Claims and Flan tests (127) | number of failed required tests |
+| `./gradlew :neoforge:runGameTestServer -Pincompat` | the same plus the tests of the [known incompatibilities](#known-incompatibilities) that have a build for the Minecraft version: none on 26.3, so the same 119 | number of failed required tests |
+| `./gradlew :fabric:runGameTestServer` | the 117 Fabric GameTests (116 common + `minecraft:always_pass`) on a headless Fabric server | number of failed required tests |
+| `./gradlew :fabric:runGameTestServer -PmodCompat` | the same plus the Open Parties and Claims and Flan tests (121) | number of failed required tests |
 | `... -PmodCompatLatest` | with `-PmodCompat` or `-Pincompat`: the newest Modrinth versions of their mods instead of the pinned ones | |
 | `./gradlew :neoforge:runClient` / `:fabric:runClient` | a dev client with the mod and its GameTests | |
 | `scripts/prod-gametest.sh <jar>...` | the GameTests on real dedicated servers with the release jars, see below | non-zero if a test fails |
 | `scripts/prod-smoke.sh <jar>...` | the release jars on real dedicated servers, see below | non-zero if a jar fails |
 | `scripts/client-smoke.sh neoforge\|fabric` | the client smoke test under Xvfb, see below | non-zero if a check fails |
+| `scripts/multiplayer.sh neoforge\|fabric [--latency MS] [--claims]` | two production clients on a dedicated server with latency, see below | non-zero if a check fails |
 | `scripts/validate-all.sh` | every layer above, with JEI and REI and with Improved Transparency, and a summary table, see below | non-zero if a step fails |
 
 CI passes the build number with `-Pbuild_id=<n>` (default `SNAPSHOT`), which only changes the jar names
@@ -91,8 +93,8 @@ Neither jar contains GameTest code: `unzip -l <jar> | grep -i gametest` prints n
   Protection API with it, so the claim tests see what the generic probe asks.
 - Expected output, at the end of the console log:
   ```
-  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 118 required tests passed :)   (NeoForge)
-  [Server thread/INFO] (Minecraft) All 116 required tests passed :)                                          (Fabric)
+  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 119 required tests passed :)   (NeoForge)
+  [Server thread/INFO] (Minecraft) All 117 required tests passed :)                                          (Fabric)
   ```
   On failure each test is reported with its position and message, then the summary:
   ```
@@ -158,7 +160,7 @@ Mods from issues, checked with Capsule (results and versions in `docs/MANUAL_VAL
   ```
   ./gradlew :neoforge:runGameTestServer -PmodCompat
   ...
-  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 126 required tests passed :)
+  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 127 required tests passed :)
   ```
 - **Newest versions**: `-PmodCompatLatest` replaces the pinned version of every mod of `-PmodCompat` and `-Pincompat`
   with its newest Modrinth version for the loader and Minecraft version (`modrinth` of
@@ -403,6 +405,88 @@ each with ffmpeg (x11grab of the Xvfb display), plus PNG stills, for the illustr
 `claim` (Flan in `EXTRA_MODS`), `blueprint`, `lava`, `viewer`. Output in `build/showcase/<loader>/`: `.mkv` recordings,
 a GIF of each (`GIF_WIDTH`, `GIF_FPS`) and the PNGs. Needs ffmpeg.
 
+## Multiplayer test
+
+`scripts/multiplayer.sh` plays a scenario with two production clients on a real dedicated server, each through a link
+with latency, and checks what each client sees against the server:
+
+```
+./gradlew build
+scripts/multiplayer.sh neoforge                         # 100 ± 30 ms each way
+scripts/multiplayer.sh fabric --latency 300 --claims    # 300 ± 90 ms, then the claim scenario of each claim mod
+scripts/multiplayer.sh fabric --claims-only             # the claim scenario only
+```
+
+- Processes, all started from the release jar and the test mod jar of `./gradlew build`, as in
+  `scripts/prod-gametest.sh`:
+  - a dedicated server of the loader (`scripts/lib.sh`: official NeoForge installer or Fabric server launcher), offline
+    mode, flat world, creative, with `-Dcapsule.multiplayer.role=server`: `capsule.gametest.MultiplayerServer` (test
+    mod) answers the clients' requests on its ticks;
+  - one TCP proxy per client, `scripts/latency-proxy.py`, delaying each chunk of data `--latency` ms (default 100) plus
+    or minus `--jitter` (default 30 % of the delay) in each direction, without reordering (TCP), so a round trip
+    takes about twice the delay. `tc netem` needs privileges the container does not have; the proxy logs the delays it
+    applied (`INFO proxy` lines of the report);
+  - two production clients, `scripts/prod-client.py launch` (NeoForge) or `launch-fabric` (Fabric Loader's launcher
+    profile, vanilla libraries and assets, Fabric API and Forge Config API Port in `mods`), each under its own
+    `xvfb-run` at 854×480, playing offline as Alice (`-Dcapsule.multiplayer.role=A`) and Bob (`B`):
+    `capsule.clientsmoke.MultiplayerClient` (test mod) joins the server through its proxy and plays its part. Dev
+    clients would need two Gradle builds of the same project at once; production clients start in about 15 seconds
+    and need about 1.5 GB each.
+- The three processes talk through a directory (`MultiplayerBus`, `-Dcapsule.multiplayer.dir`), outside the game
+  connection so that the latency does not apply to the test's own messages: a client posts an event when it acts (with
+  the time, the same clock for all three) and requests to the server (set the scene, give items, claim, power a capture
+  base, report the blocks of a box, the state of a capsule...), which answers with an event. A client compares the
+  block states of a box with the server's answer (`MultiplayerServer.snapshot`: block id and properties, the client
+  only `triggered` property of capture bases left out) until they are the same, and times it.
+- Multiplayer scenario (A acts, B watches), each step a PASS/FAIL line or a TIME line of the report:
+  - capture: A holds an empty capsule near a capture base under a house: A sees the capture zone and the activated top
+    of the base, B does not (the zone is drawn for the local player's capsule only) and sees the capsule in A's hand;
+    A activates it (time until A's and B's clients show it activated), throws it: B sees the thrown capsule, the
+    capture animation (the undeploy notification goes to the players near the capture), then the house gone, as on the
+    server;
+  - deploy while moving: A activates the captured capsule (time until its full preview is drawn), flies forward with
+    it (the preview follows A), throws it on a tick where the preview drawn now and a ray from the position of the
+    previous tick point at different blocks: the capsule deploys where the preview was drawn (the server's deploy
+    position against the client's preview); B gets no preview data of A's capsule (no preview of other players'
+    capsules is drawn), sees the thrown capsule and the deployed blocks as on the server;
+  - recall: A throws a Loyalty capsule, which deploys and comes back to A's inventory, then undeploys it from the hand;
+    B sees the blocks, then sees them go with the undeploy animation;
+  - label: A opens the label screen with sneak + right click, types "Base 42" (one character per tick, each sent to the
+    server) and closes it with Enter; the server, A's capsule and the capsule B sees in A's hand get the label; A drops
+    the capsule and B sees the label on the dropped item.
+- Claim scenario (`--claims`), for each claim mod loaded (Open Parties and Claims and Flan; on Fabric also Get Off My
+  Lawn; the pins of `scripts/lib.sh`, `claim_mods`), on the server only, in its own chunk: A owns the claim (party,
+  trusted player or claim group through the mod's API, as `MultiplayerClaims` and `GetOffMyLawnClaim` do), B is a
+  stranger, then a member, then a stranger again. Bases are placed by the players with a right click, as in game:
+  - A places a capture base inside the claim; B throws an empty capsule at the house over it, from outside the claim:
+    the house and the armor stand in it stay (the capsule links to an empty template, see `docs/CLAIMS.md`);
+  - B places a base outside the claim and captures the house over it: allowed;
+  - B becomes a member, places a base inside the claim and captures the house over A's base: allowed;
+  - B places a base just outside the claim, whose deploy reaches one column into it; the server loads the three bases
+    with a capsule. B leaves the server: B's base inside the claim (B a member) deploys, then, B a stranger again, B's
+    base at the border is refused. B comes back, A leaves: A's base deploys (owner offline). The server reports for each
+    base whether its placer was offline, the other client checks the blocks against the server;
+  - each client checks its log, the server log is checked for errors mentioning capsule or a mixin, and the server must
+    run to the end and stop cleanly.
+  Open Parties and Claims keeps strangers from using most items in and next to a claim (`neighborChunksItemUse`): with
+  its default config a stranger cannot even activate a capsule there ("You are not allowed to use this item this close
+  to somebody else's claim"), so Capsule is never asked. The script adds `capsule:capsule` to its
+  `itemUseProtectionExceptionList`, as a server that wants capsules thrown near claims does, so that Capsule's own check
+  is the one tested.
+- Output: `build/multiplayer/<loader>-<MS>ms[-claims]/` (or `OUT`): `report.txt` (both clients' PASS, FAIL and TIME
+  lines, the server checks, the proxy delays), the screenshots `a-NN-*.png` and `b-NN-*.png`, the logs (`server.log`,
+  `client-a.log` and `client-a-game.log`, the same for B, `proxy-a.log`, `proxy-b.log`) and the shared directory `bus`.
+  Exit code 0 when every check passed. `TIMEOUT` (seconds, default 1500) bounds the clients.
+- Times are measured on client ticks (up to 50 ms late) from the time the other process recorded the action: they
+  include the latency, the server tick and, for thrown capsules, the flight. At 100 ms they are 0.15 to 0.6 s for what
+  takes one trip or a round trip (activation, preview, label), 1.2 to 1.6 s from a throw to the captured or deployed
+  blocks; at 300 ms 0.3 to 0.95 s and 1.5 to 2.1 s. Results in `docs/MANUAL_VALIDATION.md`.
+- Reruns play the same scenario (fixed positions and timings; only the jitter differs). The server is peaceful and
+  removes the mobs when the scenario starts: a slime of the flat world once stood where A deploys ("Can't deploy :
+  Slime in the way"). No other flaky step in the runs so far: a run takes about 2 minutes, 2.5 to 4.5 with `--claims` (each claim mod round makes the clients leave
+  and join again). A step waiting for the other client fails after 4 minutes, a step waiting for the server after 1;
+  the other client then stops at its next wait.
+
 ## Production jar smoke test
 
 `scripts/prod-smoke.sh <jar>...` starts a real dedicated server for each built release jar, outside Gradle:
@@ -458,11 +542,11 @@ scripts/prod-gametest.sh neoforge/build/libs/Capsule-neoforge-*.jar fabric/build
 - Expected output: the same summary as `runGameTestServer`, then `OK`:
   ```
   == neoforge: Capsule-neoforge-26.3-11.0.SNAPSHOT.jar + Capsule-neoforge-26.3-11.0.SNAPSHOT-gametest.jar in /tmp/gametest-neoforge.ccheTQ
-  [20:10:16] [Server thread/INFO] [minecraft/GameTestServer]: All 118 required tests passed :)
-  OK: All 118 required tests passed on Capsule-neoforge-26.3-11.0.SNAPSHOT.jar
+  [20:10:16] [Server thread/INFO] [minecraft/GameTestServer]: All 119 required tests passed :)
+  OK: All 119 required tests passed on Capsule-neoforge-26.3-11.0.SNAPSHOT.jar
   == fabric: Capsule-fabric-26.3-11.0.SNAPSHOT.jar + Capsule-fabric-26.3-11.0.SNAPSHOT-gametest.jar in /tmp/gametest-fabric.LHm14n
-  [20:10:41] [Server thread/INFO]: All 116 required tests passed :)
-  OK: All 116 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  [20:10:41] [Server thread/INFO]: All 117 required tests passed :)
+  OK: All 117 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
   ```
 - Exit code 0 when every jar passes. A failure prints the failed tests and keeps the server directory:
   ```
@@ -484,9 +568,9 @@ scripts/prod-gametest.sh neoforge/build/libs/Capsule-neoforge-*.jar fabric/build
   ```
   EXTRA_MODS="$(ls ~/.cache/capsule-validation/modcompat/fabric/*.jar | tr '\n' ' ')" scripts/prod-gametest.sh fabric/build/libs/Capsule-fabric-*.jar
   ...
-  OK: All 121 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
+  OK: All 122 required tests passed on Capsule-fabric-26.3-11.0.SNAPSHOT.jar
   ```
-  121: the 116 Fabric GameTests, 3 Flan, 1 Open Parties and Claims and 1 Get Off My Lawn test.
+  122: the 117 Fabric GameTests, 3 Flan, 1 Open Parties and Claims and 1 Get Off My Lawn test.
 
 ## Everything at once
 
@@ -501,6 +585,7 @@ scripts/validate-all.sh --vulkan   # + client smoke on the Vulkan backend, then 
 scripts/validate-all.sh --modded   # + client smoke with the mods of #81, #94, #117 and #76 (SKIP on 26.x)
 scripts/validate-all.sh --modpack  # + client smoke in a production NeoForge client with Optimized FPS (or MODPACK)
 scripts/validate-all.sh --incompat # + GameTests with the mods of the known incompatibilities, dev runtime and release jar (SKIP on 26.3)
+scripts/validate-all.sh --multiplayer # + the multiplayer test with the claim mods on both loaders, at 100 and 300 ms
 scripts/validate-all.sh --all      # everything
 ```
 
@@ -509,7 +594,8 @@ scripts/validate-all.sh --all      # everything
   the variants, the modpack, the shader packs, by sha1 from Modrinth) is cached in `CAPSULE_CACHE` (default
   `~/.cache/capsule-validation`). `GRADLE_ARGS` is added to every Gradle call, `MODPACK` overrides the pack.
   `MODCOMPAT_LATEST=1` runs the mod-compat and incompatibility steps with the newest Modrinth versions of their mods
-  (`-PmodCompatLatest` for Gradle, the newest files for the release jar runs).
+  (`-PmodCompatLatest` for Gradle, the newest files for the release jar runs). `MULTIPLAYER_LATENCIES` (default
+  "100 300") lists the one-way delays of the `--multiplayer` runs; their reports are in `build/multiplayer/<step>/`.
 - Every step takes the lock `/tmp/capsule-heavy.lock` (as `flock /tmp/capsule-heavy.lock <command>` does), so it
   waits for any other Minecraft run of the machine and lets others run between its steps.
 - Logs: `build/validate-all/<step>.log` and `summary.txt`; each client smoke run keeps its screenshots, report and logs
@@ -567,10 +653,12 @@ scripts/validate-all.sh --all      # everything
   GameTest found every capsule in its state, deployed each one (blocks, chest content, item frame), charged and deployed
   the blueprint, captured with the empty capsule and had the capture base deploy its capsule on a redstone signal:
   every check passed.
+- `--multiplayer` adds four steps (scripts/multiplayer.sh on both loaders at 100 and 300 ms with the claim mods):
+  results in `docs/MANUAL_VALIDATION.md`.
 - On 1.21.1, `--all` (with EMI, the modded blocks, the modpack and the four other incompatible mods) passed every step;
   see this file on branch `1.21.1`.
 
 ## Not covered
 
-See `docs/MANUAL_VALIDATION.md`: multiplayer with latency, sounds and controls, modpacks beyond the one tested, and the
+See `docs/MANUAL_VALIDATION.md`: the feel of latency, sounds and controls, modpacks beyond the one tested, and the
 TEST.md items marked manual.
