@@ -58,6 +58,17 @@ Check when a build exists (`validate-all.sh --modded` takes its jar). Effort: S.
 `LabelGui#init` builds a Done button into a list of its own and never adds it to the screen (`addRenderableWidget`), so
 the label screen only has its text field: Enter or Escape close it. Older than the 26.2 port. Effort: S.
 
+### A second right click within the round trip does not throw
+At high latency, a right click on a linked capsule activates it on the server, and the client learns it one round
+trip later. A second right click before that is sent as another activation (the client still sees the capsule
+linked), which the server ignores: the capsule is not thrown, the player clicks again. Read in the code
+(`CapsuleItem#use`), not covered by the multiplayer test, which waits for the activation. Effort: S.
+
+### A capture refused everywhere links the capsule to an empty template
+A capture whose blocks and entities are all protected by a claim leaves them in place, but the capsule becomes linked
+to an empty template (seen in the claim scenario of the multiplayer test). Documented in `docs/CLAIMS.md`; the capsule
+could stay empty instead. Effort: S.
+
 ### Client smoke inventory overflows with 29 tiers
 `ClientSmokeTest#giveDisplayCapsules` puts 46 capsules (27 tiers, 16 dyed iron capsules, an uncharged blueprint, an
 upgraded and a Recall capsule) in the 27 main inventory slots from slot 9: the next ones land in the armor and offhand

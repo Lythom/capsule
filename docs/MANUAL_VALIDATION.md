@@ -12,6 +12,9 @@ before a release. Automated layers (see `docs/TESTING.md`):
   automatic. `CS-modded`, `CS-iris` and `CS-modpack` are its variants of `scripts/validate-all.sh --modded`, `--iris`
   and `--modpack`.
 - **PS**: production jar smoke test (`scripts/prod-smoke.sh`).
+- **MP**: multiplayer test (`scripts/multiplayer.sh neoforge|fabric [--latency MS] [--claims]`, `validate-all.sh
+  --multiplayer`): two production clients, Alice (A) and Bob (B), on a real dedicated server, each through a proxy
+  adding latency; with `--claims` the claim scenario of each claim mod. Results below.
 
 `scripts/validate-all.sh --all` runs all of them. With NeoForge 21.1.255 and Fabric Loader 0.19.5 / Fabric API
 0.116.17, 22 of 22 steps pass in about 22 minutes (GameTests 82 NeoForge / 80 Fabric, with mods 88 / 82, the same on
@@ -78,6 +81,55 @@ Known visual issues:
 | Forgeulously Optimized 1.1.4 (49 mods, NeoForge 21.1.218, Sinytra Connector 2.0.0-beta.12 loading 19 Fabric mods, Sodium, Iris, ModernFix) | CS-modpack: production NeoForge client (`scripts/prod-client.py`), release jar + test mod jar | 42 checks pass, recipe viewer skipped (the pack has none); screenshots look like the dev client's |
 | Create: OneBlock 1.3 (Modrinth, 40 mods: Create 6.0.10, Sodium 0.6.13, Sodium Extra, Lithium, ModernFix, FerriteCore, Farmer's Delight, Carry On, Jade, Xaero's Minimap, Sophisticated Backpacks, Curios, Architectury, Forgified Fabric API...) | CS NeoForge with `EXTRA_MODS`, without Sinytra Connector and Trinkets (Connector cannot start in a dev run: "Could not determine clean minecraft artifact path"; Trinkets is a Fabric mod it would load) | full scenario passes, no capsule problem in the log |
 
+## Multiplayer on a real server
+
+`scripts/validate-all.sh --multiplayer` on 2026-11-29 (NeoForge 26.2.0.95, Fabric Loader 0.20.1 / Fabric API
+0.161.0+26.2, production clients, claim mods of `scripts/lib.sh`): the four runs pass. Times in milliseconds, from the
+action of one client to what a client sees, on client ticks (up to 50 ms late); one-way delay ± 30 %:
+
+| | NeoForge 100 ms | Fabric 100 ms | NeoForge 300 ms | Fabric 300 ms |
+|---|---|---|---|---|
+| checks | 42 pass | 56 pass | 42 pass | 56 pass |
+| right click → capsule activated, for A | 342 | 406 | 931 | 803 |
+| A's right click → capsule activated in A's hand, for B | 377 | 381 | 900 | 804 |
+| A's right click → deploy preview drawn for A | 426 | 605 | 927 | 894 |
+| A's throw → thrown capsule seen by B | 329–375 | 389–436 | 738–774 | 776–885 |
+| A's throw → captured house gone for B (flight included) | 1610 | 1519 | 2013 | 2049 |
+| A's throw → deployed house for B (flight included) | 1207 | 1325 | 1715 | 1652 |
+| throw → Loyalty capsule back in A's inventory, deployed | 1180 | 1156 | 1535 | 1520 |
+| A's undeploy → blocks gone for B | 551 | 598 | 1143 | 980 |
+| label typed → label on the server | 149 | 138 | 360 | 322 |
+| label typed → label in A's hand, for B | 352 | 320 | 816 | 658 |
+| A drops the capsule → its label on the dropped item, for B | 383 | 345 | 811 | 807 |
+| capture base powered (redstone, fires 4 ticks later) → deployed blocks for the other client | 406–457 | 419–457 | 573–759 | 601–725 |
+
+What the runs show:
+
+- No desync: after every capture, deploy, undeploy, recall and claim attempt, the blocks of both clients are the
+  blocks of the server (block states compared, the client-only `triggered` state of capture bases left out). A
+  capsule thrown while flying deploys where its preview was drawn.
+- Previews of other players' capsules: Capsule draws none. The deploy preview, the recall box and the capture zone of
+  capture bases are drawn for the local player's capsule only: B gets no preview data of A's capsule and B's capture
+  base shows no zone while A holds an empty capsule next to it. What B sees of A's capsules: the capsule in A's hand,
+  with the model of its state (empty, activated, linked, label), the thrown capsule, the capture and undeploy
+  animations (sent to the players near the capture) and the blocks.
+- Claims with real players, Open Parties and Claims and Flan on both loaders, Get Off My Lawn on Fabric: a stranger's
+  capture inside the claim leaves the house and its armor stand (the capsule links to an empty template), outside
+  it the stranger captures, a member captures inside. Capture bases act for the player who placed them, also while
+  that player is offline (a fake player with their profile): the member's base deploys inside the claim, the
+  stranger's base just outside it, whose deploy reaches one column into it, is refused, the owner's base deploys.
+  Nothing crashes, no error in the server log.
+- Open Parties and Claims, with its default config, keeps strangers from using a capsule in and next to a claim
+  ("You are not allowed to use this item this close to somebody else's claim"): they cannot even activate it there.
+  The test allows `capsule:capsule` in its `itemUseProtectionExceptionList` so that Capsule's own check is tested.
+- Found and fixed: a stranger's capture took the entities of a claim (armor stands, item frames, minecarts), and a
+  zone holding only entities was not checked (GameTest `claimsKeepTheirEntities`).
+
+Screenshots of each run in `build/multiplayer/<run>/`, reviewed visually: `a-01-capture-zone` (the zone A sees),
+`b-01-sees-a-holding-empty-capsule` (no zone for B, the capsule in A's hand), `b-03-capture-animation`,
+`a-03-deploy-preview-flying`, `b-07-deployed`, `a-06-label-gui`, `b-10-label-dropped`, and one per claim step
+(`b-NN-claim-<mod>-strangerInside`, `a-NN-claim-<mod>-fireW`...). They look as expected.
+
 ## Coverage of TEST.md
 
 "Manual" means it is checked by hand; the reason is given when it is not obvious.
@@ -96,7 +148,7 @@ Known visual issues:
 | Recovery recipe, recovery deploy empties the source | GT `recoveryRecipeMakesOneUseCopy`, `recoveryCapsuleEmptiesSourceTemplate`; CS recovery recipe in the viewers | shift-click crafting a recovery capsule (no test) |
 | Recall enchantment, Loyalty on 1.21.1 (allowed states, enchanting table, anvil) | GT `enchantingTablesOfferLoyaltyForCapsules`, `anvilAppliesALoyaltyBookToACapsule`, `otherTridentEnchantmentsAreRefused`, `loyaltyCapsuleComesBack`, `legacyRecallCapsuleComesBack`, `recallIsNoLongerObtainable`, `recallLetsAnEarlyCollidingCapsuleDeploy` | enchanting each state in an anvil |
 | Fire and lava proof capsules | GT `capsuleSurvivesLava`, `capsuleThrownIntoLavaDeploysAndComesBack` | |
-| Relabel with sneak + right click (label GUI) | | yes (GUI and keyboard) |
+| Relabel with sneak + right click (label GUI) | MP label scenario: the screen opens on sneak + right click, the typed label reaches the server, the capsule in hand, the other player's view of it and the dropped capsule | the keyboard feel; the Done button is missing (BACKLOG) |
 | Preview rotation (90/180/270) with left click | CS `11` → `12-deploy-preview-rotated` (one rotation); UT `rotationKeepsContentInsideTheCapsuleCube` | the four steps and the feel of the controls |
 | Mirror with sneak + left click (FRONT_BACK, LEFT_RIGHT, none) | UT `mirrorFlipsOneAxis` | in game |
 | Deployed capsule right click undeploys | GT `undeployDeployedCapsule`; CS `15` → `16-undeployed` | |
@@ -146,14 +198,15 @@ Known visual issues:
 | Minecart with content undeployed/deployed drops nothing | | yes |
 | Schematics as templates (`.nbt`, MCEdit, Sponge v1–v3, `.schem`) | GT `SchematicTests`, GT-mods `worldEditSchematicsDeploy` | |
 | Item frames deployed on their blocks, no "invalid position" log | GT `deployedItemFramesHangOnTheirBlocks`, `starterCraftingTablesHaveAFreeFace` | |
-| Claim mods (#91) | GT `ClaimTests`; GT-mods Open Parties and Claims and Flan, both loaders; PG Get Off My Lawn, Fabric | see below |
+| Claim mods (#91) | GT `ClaimTests`; GT-mods Open Parties and Claims and Flan, both loaders; PG Get Off My Lawn, Fabric; MP `--claims` with real players, both loaders | see below |
 
 ## To validate manually
 
-- Multiplayer on a real server with latency: throw and preview synchronisation, previews of other players' capsules,
-  the label GUI.
-- Claims on a real server with real players: Flan or Get Off My Lawn, a capture base placed by a player who is
-  offline when it fires, a party member and a stranger.
+- The feel of latency on a real server: the multiplayer test measures the delays (above), not how a delayed
+  activation or preview feels. At high latency a second right click sent before the activation comes back is taken
+  as another activation, not as the throw (read in the code, BACKLOG).
+- Claim mod configurations other than the defaults (Open Parties and Claims item use exceptions, Flan and Get Off My
+  Lawn admin modes), and the claim mods without adapter (FTB Chunks, Cadmus).
 - Sounds (no sound device in the container) and keyboard/mouse feel: rotation and mirror controls, relabel GUI.
 - Other shader packs than MakeUp Ultra Fast; OptiFine does not exist for 1.21.1.
 - REI and EMI in a production client or modpack.
