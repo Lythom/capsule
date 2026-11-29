@@ -17,7 +17,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -184,7 +186,7 @@ public final class MultiplayerServer {
     }
 
     /**
-     * Noon, clear weather, no mobs, both players in creative mode with empty inventories.
+     * Noon, clear weather, no mobs (the server is peaceful), both players in creative mode with empty inventories.
      */
     private static String setup(MinecraftServer server, ServerLevel level) {
         ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING, 0, 0);
@@ -194,6 +196,10 @@ public final class MultiplayerServer {
         rules.set(GameRules.SPAWN_MOBS, false, server);
         level.clockManager().setTotalTicks(level.dimensionType().defaultClock().orElseThrow(), 6000);
         server.setWeatherParameters(6000, 0, false, false);
+        // no mob in the way of a deploy (a slime of a flat world refused one)
+        for (Entity entity : level.getAllEntities()) {
+            if (entity instanceof Mob) entity.discard();
+        }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             player.setGameMode(GameType.CREATIVE);
             player.getInventory().clearContent();

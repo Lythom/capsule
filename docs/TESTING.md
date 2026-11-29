@@ -458,8 +458,9 @@ scripts/multiplayer.sh fabric --claims-only             # the claim scenario onl
   include the latency, the server tick and, for thrown capsules, the flight. At 100 ms they are 0.15 to 0.6 s for what
   takes one trip or a round trip (activation, preview, label), 1.2 to 1.6 s from a throw to the captured or deployed
   blocks; at 300 ms 0.3 to 0.95 s and 1.5 to 2.1 s. Results in `docs/MANUAL_VALIDATION.md`.
-- Reruns play the same scenario (fixed positions and timings; only the jitter differs), with no flaky step in the
-  runs so far: a run takes about 2 minutes, 2.5 to 4.5 with `--claims` (each claim mod round makes the clients leave
+- Reruns play the same scenario (fixed positions and timings; only the jitter differs). The server is peaceful and
+  removes the mobs when the scenario starts: a slime of the flat world once stood where A deploys ("Can't deploy :
+  Slime in the way"). No other flaky step in the runs so far: a run takes about 2 minutes, 2.5 to 4.5 with `--claims` (each claim mod round makes the clients leave
   and join again). A step waiting for the other client fails after 4 minutes, a step waiting for the server after 1;
   the other client then stops at its next wait.
 
