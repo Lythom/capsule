@@ -420,18 +420,18 @@ scripts/multiplayer.sh fabric --claims-only             # the claim scenario onl
 - Processes, all started from the release jar and the test mod jar of `./gradlew build`, as in
   `scripts/prod-gametest.sh`:
   - a dedicated server of the loader (`scripts/lib.sh`: official NeoForge installer or Fabric server launcher), offline
-    mode, flat world, creative, with `-Dcapsule.multiplayer.role=server`: `capsule.gametest.MultiplayerServer` (test
-    mod) answers the clients' requests on its ticks;
+    mode, no whitelist (on by default since 26.3), flat world, creative, with `-Dcapsule.multiplayer.role=server`:
+    `capsule.gametest.MultiplayerServer` (test mod) answers the clients' requests on its ticks;
   - one TCP proxy per client, `scripts/latency-proxy.py`, delaying each chunk of data `--latency` ms (default 100) plus
     or minus `--jitter` (default 30 % of the delay) in each direction, without reordering (TCP), so a round trip
     takes about twice the delay. `tc netem` needs privileges the container does not have; the proxy logs the delays it
     applied (`INFO proxy` lines of the report);
   - two production clients, `scripts/prod-client.py launch` (NeoForge) or `launch-fabric` (Fabric Loader's launcher
     profile, vanilla libraries and assets, Fabric API and Forge Config API Port in `mods`), each under its own
-    `xvfb-run` at 854×480, playing offline as Alice (`-Dcapsule.multiplayer.role=A`) and Bob (`B`):
-    `capsule.clientsmoke.MultiplayerClient` (test mod) joins the server through its proxy and plays its part. Dev
-    clients would need two Gradle builds of the same project at once; production clients start in about 15 seconds
-    and need about 1.5 GB each.
+    `xvfb-run` at 854×480 (through EGL, `SDL_VIDEO_FORCE_EGL=1`, as the client smoke test), playing offline as Alice
+    (`-Dcapsule.multiplayer.role=A`) and Bob (`B`): `capsule.clientsmoke.MultiplayerClient` (test mod) joins the server
+    through its proxy and plays its part. Dev clients would need two Gradle builds of the same project at once;
+    production clients start in about 15 seconds and need about 1.5 GB each.
 - The three processes talk through a directory (`MultiplayerBus`, `-Dcapsule.multiplayer.dir`), outside the game
   connection so that the latency does not apply to the test's own messages: a client posts an event when it acts (with
   the time, the same clock for all three) and requests to the server (set the scene, give items, claim, power a capture
@@ -479,8 +479,8 @@ scripts/multiplayer.sh fabric --claims-only             # the claim scenario onl
   Exit code 0 when every check passed. `TIMEOUT` (seconds, default 1500) bounds the clients.
 - Times are measured on client ticks (up to 50 ms late) from the time the other process recorded the action: they
   include the latency, the server tick and, for thrown capsules, the flight. At 100 ms they are 0.15 to 0.6 s for what
-  takes one trip or a round trip (activation, preview, label), 1.2 to 1.6 s from a throw to the captured or deployed
-  blocks; at 300 ms 0.3 to 0.95 s and 1.5 to 2.1 s. Results in `docs/MANUAL_VALIDATION.md`.
+  takes one trip or a round trip (activation, preview, label), 1.1 to 1.8 s from a throw to the captured or deployed
+  blocks; at 300 ms 0.3 to 1.05 s and 1.5 to 2.2 s. Results in `docs/MANUAL_VALIDATION.md`.
 - Reruns play the same scenario (fixed positions and timings; only the jitter differs). The server is peaceful and
   removes the mobs when the scenario starts: a slime of the flat world once stood where A deploys ("Can't deploy :
   Slime in the way"). No other flaky step in the runs so far: a run takes about 2 minutes, 2.5 to 4.5 with `--claims` (each claim mod round makes the clients leave
@@ -653,8 +653,15 @@ scripts/validate-all.sh --all      # everything
   GameTest found every capsule in its state, deployed each one (blocks, chest content, item frame), charged and deployed
   the blueprint, captured with the empty capsule and had the capture base deploy its capsule on a redstone signal:
   every check passed.
-- `--multiplayer` adds four steps (scripts/multiplayer.sh on both loaders at 100 and 300 ms with the claim mods):
-  results in `docs/MANUAL_VALIDATION.md`.
+- `--multiplayer` adds four steps, about 14 minutes (2026-11-29, with one more GameTest on each loader than above,
+  `claimsKeepTheirEntities`: 119 NeoForge, 117 Fabric, 127 and 121 with mods, 122 on the Fabric release jar with the
+  claim mods; times in `docs/MANUAL_VALIDATION.md`):
+  ```
+  PASS   multiplayer neoforge, 100 ms, claim mods    2m41s  42 checks passed, 0 failed
+  PASS   multiplayer fabric, 100 ms, claim mods      3m34s  56 checks passed, 0 failed
+  PASS   multiplayer neoforge, 300 ms, claim mods    3m16s  42 checks passed, 0 failed
+  PASS   multiplayer fabric, 300 ms, claim mods      4m28s  56 checks passed, 0 failed
+  ```
 - On 1.21.1, `--all` (with EMI, the modded blocks, the modpack and the four other incompatible mods) passed every step;
   see this file on branch `1.21.1`.
 
