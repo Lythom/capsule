@@ -4,6 +4,8 @@ import eu.pb4.common.protection.api.CommonProtection;
 import eu.pb4.common.protection.api.ProtectionProvider;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,6 +26,10 @@ public class FabricGameTestSetup implements ModInitializer {
             Registry.register(BuiltInRegistries.TEST_FUNCTION, test.id(), test.function());
         }
         ServerLifecycleEvents.SERVER_STARTING.register(GameTestProfiles::provideProfileCache);
+        if (MultiplayerServer.ENABLED) {
+            ServerTickEvents.END_SERVER_TICK.register(MultiplayerServer::tick);
+            if (FabricLoader.getInstance().isModLoaded("goml")) MultiplayerClaims.MODS.put("goml", () -> new GetOffMyLawnClaim());
+        }
         CommonProtection.register(Identifier.fromNamespaceAndPath("capsule-gametest", "test_probe"), new ProtectionProvider() {
             @Override
             public boolean isProtected(Level level, BlockPos pos) {

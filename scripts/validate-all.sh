@@ -6,7 +6,7 @@ set -uo pipefail
 # =============================================================================
 #
 # Usage:
-#   scripts/validate-all.sh [--iris] [--modded] [--modpack] [--incompat] [--all]
+#   scripts/validate-all.sh [--iris] [--modded] [--modpack] [--incompat] [--multiplayer] [--all]
 #
 # Runs, in order: the build (jars, loader import check), the unit tests, the GameTests of
 # each loader, the mod-compat GameTests (-PmodCompat) of each loader, the GameTests on the
@@ -22,6 +22,9 @@ set -uo pipefail
 #              pack (Forgeulously Optimized) has no 26.x version, the step is SKIP without MODPACK
 #   --incompat GameTests with the mod of the known incompatibilities that has a 26.2 build
 #              (Corail Tombstone, -Pincompat), also on the NeoForge release jar
+#   --multiplayer  two production clients on a dedicated server through a link with latency
+#              (scripts/multiplayer.sh), on each loader with the claim mods, for each one-way delay of
+#              MULTIPLAYER_LATENCIES (milliseconds, default "100 300")
 #   --all      all of them
 # MODCOMPAT_LATEST=1 runs the mod-compat and incompatibility steps with the newest Modrinth
 # versions of their mods instead of the pinned ones (-PmodCompatLatest).
@@ -43,15 +46,16 @@ LOCK=/tmp/capsule-heavy.lock
 GRADLE=(./gradlew ${GRADLE_ARGS:-})
 COMPAT=(${MODCOMPAT_LATEST:+-PmodCompatLatest})
 
-IRIS='' MODDED='' MODPACK_RUN='' INCOMPAT=''
+IRIS='' MODDED='' MODPACK_RUN='' INCOMPAT='' MULTIPLAYER=''
 for arg in "$@"; do
     case "$arg" in
         --iris) IRIS=1 ;;
         --modded) MODDED=1 ;;
         --modpack) MODPACK_RUN=1 ;;
         --incompat) INCOMPAT=1 ;;
-        --all) IRIS=1 MODDED=1 MODPACK_RUN=1 INCOMPAT=1 ;;
-        *) sed -n '7,29p' "$0"; exit 1 ;;
+        --multiplayer) MULTIPLAYER=1 ;;
+        --all) IRIS=1 MODDED=1 MODPACK_RUN=1 INCOMPAT=1 MULTIPLAYER=1 ;;
+        *) sed -n '7,32p' "$0"; exit 1 ;;
     esac
 done
 for tool in java python3 curl xvfb-run flock; do
@@ -81,7 +85,11 @@ step() {
         [ -z "$detail" ] || break
     done
     log="${log#"$ROOT"/}"
-    if [ -f "$SHOTS/$id/report.txt" ]; then
+    if [ -f "$ROOT/build/multiplayer/$id/report.txt" ]; then
+        local report="$ROOT/build/multiplayer/$id/report.txt"
+        detail="$(grep -c '^PASS' "$report") checks passed, $(grep -c '^FAIL' "$report") failed"
+        log="$log, build/multiplayer/$id/"
+    elif [ -f "$SHOTS/$id/report.txt" ]; then
         local report="$SHOTS/$id/report.txt"
         detail="$(grep -c '^PASS' "$report") checks passed, $(grep -c '^FAIL' "$report") failed, $(grep -c '^SKIP' "$report") skipped"
         log="$log, build/client-smoke/$id/"
@@ -146,11 +154,8 @@ step modcompat-neoforge "mod-compat GameTests NeoForge" "${GRADLE[@]}" :neoforge
 step modcompat-fabric "mod-compat GameTests Fabric" "${GRADLE[@]}" :fabric:runGameTestServer -PmodCompat "${COMPAT[@]}"
 step prod-gametest-neoforge "GameTests on the NeoForge release jar" scripts/prod-gametest.sh "$NEO_JAR"
 step prod-gametest-fabric "GameTests on the Fabric release jar" scripts/prod-gametest.sh "$FABRIC_JAR"
-# Get Off My Lawn ReServed 1.21.0+26.2 with Polymer 0.17.5+26.2 (it requires polymer-core), Open Parties and Claims
-# 0.33.0, Flan 26.2-1.12.8: GOML runs on real servers only
-compat_mods "$CACHE/modcompat/fabric" fabric goml-reserved:1fb10a769a0f338b62ff23aeb25c61955a96565b \
-    polymer:115afd5dc50584d1ac294fe71b5aeb4e9138e434 \
-    open-parties-and-claims:138c08aecb5c3a1d57ea18054fda8735bbc2fa1e flan:4919b45aa772eaae4eff13253e9632b9b9deebbb
+# the claim mods of scripts/lib.sh (FABRIC_CLAIM_MODS): GOML runs on real servers only
+compat_mods "$CACHE/modcompat/fabric" fabric "${FABRIC_CLAIM_MODS[@]}"
 step prod-modcompat-fabric "Fabric release jar with the claim mods" \
     env EXTRA_MODS="$(ls "$CACHE/modcompat/fabric"/*.jar | tr '\n' ' ')" scripts/prod-gametest.sh "$FABRIC_JAR"
 step prod-gametest-proof-neoforge "NeoForge release jar: failure reported" expect_failure scripts/prod-gametest.sh "$NEO_JAR"
@@ -195,6 +200,16 @@ if [ -n "$MODPACK_RUN" ]; then
     else
         skip neoforge-modpack "client smoke neoforge-modpack" "no MODPACK given (no 26.2 version of the 1.21.1 pack)"
     fi
+fi
+
+if [ -n "$MULTIPLAYER" ]; then
+    # the step holds the lock already
+    for latency in ${MULTIPLAYER_LATENCIES:-100 300}; do
+        for loader in neoforge fabric; do
+            step "multiplayer-$loader-${latency}ms" "multiplayer $loader, ${latency} ms, claim mods" env MULTIPLAYER_NO_LOCK=1 \
+                OUT="$ROOT/build/multiplayer/multiplayer-$loader-${latency}ms" scripts/multiplayer.sh "$loader" --latency "$latency" --claims
+        done
+    done
 fi
 
 {

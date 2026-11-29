@@ -8,7 +8,9 @@ import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
 import java.util.HashMap;
@@ -34,6 +36,9 @@ public class NeoForgeGameTests {
         modBus.addListener((RegisterEvent event) -> event.register(Registries.TEST_FUNCTION,
                 registry -> tests.forEach(test -> registry.register(test.id(), test.function()))));
         modBus.addListener(this::register);
+        if (MultiplayerServer.ENABLED) {
+            NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> MultiplayerServer.tick(event.getServer()));
+        }
     }
 
     private void register(RegisterGameTestsEvent event) {
