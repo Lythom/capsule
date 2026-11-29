@@ -30,8 +30,8 @@ import java.util.stream.Stream;
 import static capsule.gametest.CapsuleTestUtils.assertTrue;
 
 /**
- * The config files Capsule ships in data/capsule/initialconfig, read with the code that reads them from config/ (D7 of
- * the 26.2 port: no migration of older configs, so what Capsule bundles must be right), and what a broken or missing
+ * The config files Capsule ships in data/capsule/initialconfig, read with the code that reads them from config/ (Capsule 10
+ * does not migrate older configs, so what Capsule bundles must be right), and what a broken or missing
  * prefab_blueprint_recipe.json does. Their own batch: they rewrite config/capsule/prefab_blueprint_recipe.json and
  * rebuild the prefab recipes, which the other tests use.
  */
@@ -140,8 +140,8 @@ public class BundledConfigTests {
     }
 
     /**
-     * A prefab_blueprint_recipe.json that does not parse, or in the format of Capsule 9 (1.21.1), is not converted
-     * (D7): one error names the file, what failed and how to restore the default, there is no prefab recipe, and nothing
+     * A prefab_blueprint_recipe.json that does not parse, or in the format of Capsule 9 (1.21.1), is not converted:
+     * one error names the file, what failed and how to restore the default, there is no prefab recipe, and nothing
      * crashes.
      */
     @CapsuleGameTest(template = "empty", batch = BATCH)
