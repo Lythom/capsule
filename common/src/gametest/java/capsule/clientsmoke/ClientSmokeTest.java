@@ -269,11 +269,16 @@ public class ClientSmokeTest {
      */
     private void recipeViewerChecks(RecipeViewerProbe viewer) {
         String name = viewer.name();
+        int[] firstLoad = {0};
         scenario.await(name + " loaded", 20 * 120, viewer::ready)
+                .run("count the loads of " + name, () -> firstLoad[0] = viewer.loads())
                 .await("recipes read", 20 * (LATE_RECIPES_SECONDS + 60), () -> !CapsuleItems.clientRecipes.isEmpty())
                 .sleep(20)
                 .await(name + " idle", 20 * 120, viewer::ready)
                 .run(name, () -> {
+                    // what it shows from its first load: a later one would hide what it missed
+                    scenario.check(name + " did not load again", viewer.loads() == firstLoad[0],
+                            (viewer.loads() - firstLoad[0]) + " loads after the first");
                     ItemStack capsule = CapsuleItems.capsuleList.firstKey();
                     long recipes = viewer.craftingRecipes(capsule);
                     long pages = viewer.capsuleInformationPages();

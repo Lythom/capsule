@@ -323,8 +323,10 @@ scripts/client-smoke.sh fabric
     the unfavourable order of a first join: the client reads the recipes 5 seconds after they arrive
     (`CapsuleItems.clientRecipesReader`), after the viewer loaded (JEI starts and REI reloads when they arrive), and
     REI reloads on the client thread (its `registerRecipesInAnotherThread` off), which it then always ends before.
-    The checks run right after the world loaded, a second after the client read the recipes, not after the viewer
-    could load again. Capsule adds what the viewer is missing then (log: `JEI started before the client read the
+    The checks run right after the world loaded, a second after the client read the recipes, on what the viewer
+    shows from its first load (JEI: `JEI did not load again`), as a later load would hide what it missed. JEI and
+    REI 26.x load on NeoForge after Capsule read the recipes when they come in time (JEI at the lowest priority of
+    `RecipesReceivedEvent`), but this run does not rely on it. Capsule adds what the viewer is missing then (log: `JEI started before the client read the
     capsule recipes, adding the capsules to it`, `REI loaded before the client read the capsule recipes, adding the
     capsules to it`);
   - the deployed chest keeps its 5 diamonds, the blueprint preview has as many blocks as the blueprint, the modded

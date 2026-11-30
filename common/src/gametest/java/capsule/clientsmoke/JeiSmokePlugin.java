@@ -19,6 +19,7 @@ import java.util.List;
 @JeiPlugin
 public class JeiSmokePlugin implements IModPlugin, RecipeViewerProbe {
     private static IJeiRuntime runtime;
+    private static int loads;
 
     @Override
     public Identifier getPluginUid() {
@@ -28,6 +29,12 @@ public class JeiSmokePlugin implements IModPlugin, RecipeViewerProbe {
     @Override
     public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
         runtime = jeiRuntime;
+        loads++;
+    }
+
+    @Override
+    public int loads() {
+        return loads;
     }
 
     @Override
