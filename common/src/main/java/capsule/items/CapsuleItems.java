@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class CapsuleItems {
@@ -72,11 +73,25 @@ public class CapsuleItems {
     }
 
     /**
+     * Reads the recipes the client received. The client smoke test reads them later, as when they arrive after the
+     * recipe viewers loaded.
+     */
+    public static Consumer<Runnable> clientRecipesReader = Runnable::run;
+
+    /**
      * Fills the capsule lists of the creative tab and of the recipe viewers from the crafting recipes: on the client,
      * those the server sent (NeoForge RecipesReceivedEvent, Fabric ClientRecipeSynchronizedEvent).
-     * Builds new lists and replaces the old ones, as a recipe viewer can read them in its own thread meanwhile.
      */
     public static void registerRecipesClient(Iterable<? extends RecipeHolder<?>> recipes) {
+        List<RecipeHolder<?>> received = new ArrayList<>();
+        recipes.forEach(received::add);
+        clientRecipesReader.accept(() -> readRecipesClient(received));
+    }
+
+    /**
+     * Builds new lists and replaces the old ones, as a recipe viewer can read them in its own thread meanwhile.
+     */
+    private static void readRecipesClient(List<RecipeHolder<?>> recipes) {
         List<Identifier> ids = new ArrayList<>();
         List<Pair<ItemStack, CraftingRecipe>> blueprints = new ArrayList<>();
         List<Pair<ItemStack, CraftingRecipe>> prefabs = new ArrayList<>();

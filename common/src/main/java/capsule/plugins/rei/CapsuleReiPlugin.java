@@ -13,6 +13,7 @@ import me.shedaniel.rei.api.common.registry.ReloadStage;
 import me.shedaniel.rei.api.common.util.EntryIngredients;
 import me.shedaniel.rei.plugin.common.displays.DefaultInformationDisplay;
 import me.shedaniel.rei.plugin.common.displays.crafting.DefaultCraftingDisplay;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.apache.logging.log4j.LogManager;
@@ -25,22 +26,32 @@ import java.util.List;
  * The item comparator is in CapsuleReiCommonPlugin: REI asks the common plugins for it.
  * <p>
  * The capsules of the creative tab, the recipes and the information pages come from the recipes the client reads
- * (CapsuleItems.registerRecipesClient). REI reloads when the vanilla recipe packet arrives: on NeoForge, the client
- * reads the recipes afterwards, from NeoForge's recipe payload, so REI's reload of the first join after starting the
- * game found no capsule (always when REI reloads on the client thread, often in its own thread). REI then reloads its
- * recipes again once the client has read them, and the capsules missing from its item list are added at the end of
- * that reload.
+ * (CapsuleItems.registerRecipesClient). REI reloads when the vanilla recipe packet arrives, and the client can read the
+ * recipes afterwards: on NeoForge they come in NeoForge's recipe payload, which follows. The capsules REI did not get
+ * then are added once the client has read the recipes: at the end of REI's reload when it is still running, else
+ * right away.
  */
 public class CapsuleReiPlugin implements REIClientPlugin {
     private static final Logger LOGGER = LogManager.getLogger(CapsuleReiPlugin.class);
 
     /**
-     * The capsule recipes the displays of the current reload were made from, null before REI registered them.
+     * The capsule recipes REI's content was made from, null from the start of a reload until it registers the
+     * displays. Guarded by the class lock, like inEndStage: REI can reload in its own thread.
      */
     private static List<Identifier> registeredRecipes = null;
+    private static boolean inEndStage = false;
 
     static {
         CapsuleItems.onClientRecipes(CapsuleReiPlugin::onClientRecipes);
+    }
+
+    @Override
+    public void preStage(PluginManager<REIClientPlugin> manager, ReloadStage stage) {
+        if (stage != ReloadStage.START) return;
+        synchronized (CapsuleReiPlugin.class) {
+            registeredRecipes = null;
+            inEndStage = false;
+        }
     }
 
     @Override
@@ -50,9 +61,66 @@ public class CapsuleReiPlugin implements REIClientPlugin {
             // read before the lists: CapsuleItems sets it once they are filled
             recipes = CapsuleItems.clientRecipes;
             registeredRecipes = recipes;
+            inEndStage = true;
         }
-        // not read yet: REI reloads again once they are
-        if (recipes.isEmpty() || !RecipeViewerContent.isComplete()) return;
+        if (!recipes.isEmpty()) addDisplays(registry);
+    }
+
+    /**
+     * REI lists the content of the creative tabs at the start of its reload: the capsules of the tab are missing
+     * when the client had not read the recipes yet, and REI lists the bare capsule item instead.
+     */
+    @Override
+    public void postStage(PluginManager<REIClientPlugin> manager, ReloadStage stage) {
+        if (stage != ReloadStage.END) return;
+        List<Identifier> registered;
+        synchronized (CapsuleReiPlugin.class) {
+            inEndStage = false;
+            registered = registeredRecipes;
+            if (registered == null || CapsuleItems.clientRecipes.isEmpty() || registered.equals(CapsuleItems.clientRecipes)) {
+                registered = null;
+            } else {
+                registeredRecipes = CapsuleItems.clientRecipes;
+            }
+        }
+        if (registered != null) {
+            // the client read the recipes during this reload, after the displays were registered
+            catchUp(registered);
+        }
+        addMissingEntries();
+    }
+
+    /**
+     * Called on the client thread once the client has read the recipes.
+     */
+    private static void onClientRecipes() {
+        List<Identifier> registered;
+        synchronized (CapsuleReiPlugin.class) {
+            registered = registeredRecipes;
+            // REI did not reload yet, will register them in its reload in progress, or already has them
+            if (inEndStage || registered == null || registered.equals(CapsuleItems.clientRecipes)) return;
+            registeredRecipes = CapsuleItems.clientRecipes;
+        }
+        catchUp(registered);
+        addMissingEntries();
+    }
+
+    /**
+     * Adds the displays REI is missing: it registered them from no capsule recipe. If it registered them from other
+     * capsule recipes, from another server, asks REI to register them again instead (REI has no API to remove them).
+     */
+    private static void catchUp(List<Identifier> registered) {
+        if (registered.isEmpty()) {
+            LOGGER.info("REI loaded before the client read the capsule recipes, adding the capsules to it");
+            addDisplays(DisplayRegistry.getInstance());
+        } else {
+            LOGGER.info("REI loaded with other capsule recipes, reloading its recipes");
+            Minecraft.getInstance().execute(CapsuleReiPlugin::reloadDisplays);
+        }
+    }
+
+    private static void addDisplays(DisplayRegistry registry) {
+        if (!RecipeViewerContent.isComplete()) return;
         RecipeViewerContent.craftingRecipes().forEach(recipe -> registry.add(DefaultCraftingDisplay.of(recipe)));
         for (RecipeViewerContent.Information page : RecipeViewerContent.informationPages()) {
             registry.add(DefaultInformationDisplay.createFromEntries(EntryIngredients.ofItemStacks(page.stacks()),
@@ -60,21 +128,11 @@ public class CapsuleReiPlugin implements REIClientPlugin {
         }
     }
 
-    @Override
-    public void preStage(PluginManager<REIClientPlugin> manager, ReloadStage stage) {
-        if (stage != ReloadStage.START) return;
-        synchronized (CapsuleReiPlugin.class) {
-            registeredRecipes = null;
-        }
-    }
-
     /**
-     * REI lists the content of the creative tabs at the start of its reload, and the capsules of the tab are missing
-     * when the client had not read the recipes yet: REI lists the bare capsule item instead. Adds them where it is.
+     * Adds the capsules of the tab missing from REI's item list where the bare capsule item is, which REI lists when
+     * the tab had no capsule.
      */
-    @Override
-    public void postStage(PluginManager<REIClientPlugin> manager, ReloadStage stage) {
-        if (stage != ReloadStage.END) return;
+    private static void addMissingEntries() {
         EntryRegistry registry = EntryRegistry.getInstance();
         List<EntryStack<ItemStack>> missing = CapsuleCreativeTabs.capsules().stream()
                 .map(capsule -> EntryStack.of(VanillaEntryTypes.ITEM, capsule))
@@ -90,23 +148,14 @@ public class CapsuleReiPlugin implements REIClientPlugin {
         }
     }
 
-    /**
-     * Called on the client thread once the client has read the recipes. When REI registered its recipes before, from
-     * other capsule recipes or none, asks REI to register them again: on the client thread right away, or in REI's
-     * thread after the reload in progress.
-     */
-    private static void onClientRecipes() {
-        synchronized (CapsuleReiPlugin.class) {
-            if (registeredRecipes == null || registeredRecipes.equals(CapsuleItems.clientRecipes)) return;
-        }
-        LOGGER.info("REI registered its recipes before the client read the capsule recipes, reloading them");
+    private static void reloadDisplays() {
         try {
             // REI has no API to ask for a reload: the one its recipe packet handler calls
             Class.forName("me.shedaniel.rei.RoughlyEnoughItemsCoreClient")
                     .getMethod("reloadPlugins", org.apache.commons.lang3.mutable.MutableLong.class, ReloadStage.class)
                     .invoke(null, null, ReloadStage.END);
         } catch (ReflectiveOperationException | LinkageError e) {
-            LOGGER.error("Could not reload REI's recipes, the capsules might be missing from REI until the next reload (F3+T)", e);
+            LOGGER.error("Could not reload REI's recipes, the capsules might be missing from REI until its next reload", e);
         }
     }
 }
