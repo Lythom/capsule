@@ -90,6 +90,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -106,6 +107,10 @@ public class ClientSmokeTest {
     private static final String LEVEL_NAME = "capsule-smoke";
     private static final int CAPTURE_SIZE = 5;
     private static final int CHEST_DIAMONDS = 5;
+    /**
+     * How long after their arrival the client reads the recipes: the recipe viewers have loaded by then.
+     */
+    private static final int LATE_RECIPES_SECONDS = 5;
     /**
      * Pixels of the missing texture tolerated in a screenshot, far less than one item slot.
      */
@@ -145,12 +150,21 @@ public class ClientSmokeTest {
                 && (mc().gui.screen() instanceof TitleScreen || mc().gui.screen() instanceof AccessibilityOnboardingScreen));
         Showcase showcase = Showcase.ENABLED ? new Showcase(this, scenario) : null;
         if (showcase != null) showcase.titleScreens();
-        scenario.run("create a flat creative world", this::createWorld)
+        if (showcase == null) {
+            // the unfavourable order: the client reads the recipes after the recipe viewers loaded
+            scenario.run("read the recipes late", () -> CapsuleItems.clientRecipesReader = read ->
+                    CompletableFuture.delayedExecutor(LATE_RECIPES_SECONDS, TimeUnit.SECONDS).execute(() -> mc().execute(read)));
+        }
+        scenario.run("prepare the recipe viewers", () -> RecipeViewerProbe.installed().forEach(RecipeViewerProbe::beforeWorld))
+                .run("create a flat creative world", this::createWorld)
                 .await("world loaded", 20 * 300, () -> mc().level != null && mc().player != null && mc().gui.screen() == null);
 
         if (showcase != null) {
             showcase.scenes();
         } else {
+            List<RecipeViewerProbe> viewers = RecipeViewerProbe.installed();
+            if (viewers.isEmpty()) scenario.run("recipe viewers", () -> scenario.results.add("SKIP recipe viewers: none installed"));
+            viewers.forEach(this::recipeViewerChecks);
             scenario.async("prepare the capture area", 100, () -> onServer(this::prepareCaptureArea))
                     .sleep(80)
                     // set in options.txt by scripts/client-smoke.sh (IMPROVED_TRANSPARENCY), which checks this line
@@ -249,15 +263,25 @@ public class ClientSmokeTest {
                 .sleep(10)
                 .run("screenshot", () -> screenshot("08b-label-gui"))
                 .run("close", () -> mc().gui.setScreen(null));
-        List<RecipeViewerProbe> viewers = RecipeViewerProbe.installed();
-        if (viewers.isEmpty()) scenario.run("recipe viewers", () -> scenario.results.add("SKIP recipe viewers: none installed"));
-        viewers.forEach(this::recipeViewerScenario);
+        RecipeViewerProbe.installed().forEach(this::recipeViewerScenario);
     }
 
-    private void recipeViewerScenario(RecipeViewerProbe viewer) {
+    /**
+     * Checks what the viewer shows once it has loaded and the client has read the recipes, which come after its first
+     * load in this run: a second later, before anything else could make the viewer load again.
+     */
+    private void recipeViewerChecks(RecipeViewerProbe viewer) {
         String name = viewer.name();
-        scenario.await(name + " loaded", 1200, viewer::ready)
+        int[] firstLoad = {0};
+        scenario.await(name + " loaded", 20 * 120, viewer::ready)
+                .run("count the loads of " + name, () -> firstLoad[0] = viewer.loads())
+                .await("recipes read", 20 * (LATE_RECIPES_SECONDS + 60), () -> !CapsuleItems.clientRecipes.isEmpty())
+                .sleep(20)
+                .await(name + " idle", 20 * 120, viewer::ready)
                 .run(name, () -> {
+                    // what it shows from its first load: a later one would hide what it missed
+                    scenario.check(name + " did not load again", viewer.loads() == firstLoad[0],
+                            (viewer.loads() - firstLoad[0]) + " loads after the first");
                     ItemStack capsule = CapsuleItems.capsuleList.firstKey();
                     long recipes = viewer.craftingRecipes(capsule);
                     long pages = viewer.capsuleInformationPages();
@@ -269,6 +293,12 @@ public class ClientSmokeTest {
                             .toList();
                     scenario.check(name + " shows a recipe for every capsule tier", tiersWithoutRecipe.isEmpty(),
                             CapsuleItems.capsuleList.size() + " tiers, without recipe: " + tiersWithoutRecipe);
+                    List<String> tiersNotListed = CapsuleItems.capsuleList.keySet().stream()
+                            .filter(tier -> !viewer.lists(tier))
+                            .map(tier -> CapsuleItem.getSize(tier) + "/" + Integer.toHexString(CapsuleItem.getMaterialColor(tier)))
+                            .toList();
+                    scenario.check(name + " lists every capsule tier", tiersNotListed.isEmpty(),
+                            CapsuleItems.capsuleList.size() + " tiers, not in the item list: " + tiersNotListed);
                     List<RecipeHolder<CraftingRecipe>> special = RecipeViewerContent.craftingRecipes();
                     List<String> specialWithoutRecipe = special.stream()
                             .filter(recipe -> viewer.craftingRecipes(recipe.value().assemble(CraftingInput.EMPTY)) == 0)
@@ -277,8 +307,12 @@ public class ClientSmokeTest {
                     long prefabs = special.stream().filter(recipe -> recipe.id().identifier().getPath().startsWith("/prefab/")).count();
                     scenario.check(name + " shows the upgrade, clear, recovery, blueprint and prefab recipes", specialWithoutRecipe.isEmpty(),
                             special.size() + " recipes including " + prefabs + " prefabs, without recipe: " + specialWithoutRecipe);
-                    viewer.showRecipes(capsule);
-                })
+                });
+    }
+
+    private void recipeViewerScenario(RecipeViewerProbe viewer) {
+        String name = viewer.name();
+        scenario.run("show the capsule recipes in " + name, () -> viewer.showRecipes(CapsuleItems.capsuleList.firstKey()))
                 .sleep(20)
                 .run("screenshot", () -> {
                     if (mc().gui.screen() != null) screenshot("09-" + name.toLowerCase(Locale.ROOT) + "-capsule-recipes");

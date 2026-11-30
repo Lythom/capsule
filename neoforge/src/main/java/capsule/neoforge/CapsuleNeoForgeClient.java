@@ -14,6 +14,7 @@ import capsule.items.CapsuleItem;
 import capsule.items.CapsuleItems;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.ModConfig;
@@ -53,7 +54,8 @@ public class CapsuleNeoForgeClient {
                 event.registerBlockEntityRenderer(CapsuleBlocks.MARKER_TE.get(), CaptureBER::new));
 
         IEventBus bus = NeoForge.EVENT_BUS;
-        bus.addListener((RecipesReceivedEvent event) -> CapsuleItems.registerRecipesClient(event.getRecipeMap().byType(RecipeType.CRAFTING)));
+        // before the recipe viewers listening to it (JEI starts at the lowest priority)
+        bus.addListener(EventPriority.HIGHEST, (RecipesReceivedEvent event) -> CapsuleItems.registerRecipesClient(event.getRecipeMap().byType(RecipeType.CRAFTING)));
         // gathered during the level extraction, submitted to the frame's collector (not drawn after the translucent
         // blocks: 26.3 skips that stage when Improved Transparency is on)
         bus.addListener((ExtractLevelRenderStateEvent event) -> CapsulePreviewHandler.extractFrame(

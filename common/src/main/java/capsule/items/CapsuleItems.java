@@ -11,6 +11,7 @@ import capsule.recipes.RecoveryCapsuleRecipe;
 import capsule.recipes.UpgradeCapsuleRecipe;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.IntTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
@@ -26,6 +27,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class CapsuleItems {
@@ -56,54 +59,90 @@ public class CapsuleItems {
     }
 
     /**
+     * Ids of the capsule recipes the lists above were made from, set once they are all filled: empty until the client
+     * read the recipes.
+     */
+    public static volatile List<Identifier> clientRecipes = List.of();
+    private static final List<Runnable> clientRecipesListeners = new CopyOnWriteArrayList<>();
+
+    /**
+     * Runs the listener on the client thread each time the client has read the recipes into the lists above.
+     */
+    public static void onClientRecipes(Runnable listener) {
+        clientRecipesListeners.add(listener);
+    }
+
+    /**
+     * Reads the recipes the client received. The client smoke test reads them later, as when they arrive after the
+     * recipe viewers loaded.
+     */
+    public static Consumer<Runnable> clientRecipesReader = Runnable::run;
+
+    /**
      * Fills the capsule lists of the creative tab and of the recipe viewers from the crafting recipes: on the client,
      * those the server sent (NeoForge RecipesReceivedEvent, Fabric ClientRecipeSynchronizedEvent).
      */
     public static void registerRecipesClient(Iterable<? extends RecipeHolder<?>> recipes) {
-        blueprintCapsules.clear();
-        blueprintPrefabs.clear();
-        capsuleList.clear();
-        opCapsuleList.clear();
-        unlabelledCapsule = null;
-        deployedCapsule = null;
-        recoveryCapsule = null;
-        blueprintChangedCapsule = null;
-        upgradedCapsule = null;
+        List<RecipeHolder<?>> received = new ArrayList<>();
+        recipes.forEach(received::add);
+        clientRecipesReader.accept(() -> readRecipesClient(received));
+    }
+
+    /**
+     * Builds new lists and replaces the old ones, as a recipe viewer can read them in its own thread meanwhile.
+     */
+    private static void readRecipesClient(List<RecipeHolder<?>> recipes) {
+        List<Identifier> ids = new ArrayList<>();
+        List<Pair<ItemStack, CraftingRecipe>> blueprints = new ArrayList<>();
+        List<Pair<ItemStack, CraftingRecipe>> prefabs = new ArrayList<>();
+        TreeMap<ItemStack, CraftingRecipe> capsules = new TreeMap<>(Comparator.comparingDouble(CapsuleItems::compare));
+        TreeMap<ItemStack, CraftingRecipe> opCapsules = new TreeMap<>(Comparator.comparingDouble(CapsuleItems::compare));
+        Pair<ItemStack, RecoveryCapsuleRecipe> recovery = null;
+        Pair<ItemStack, BlueprintChangeRecipe> blueprintChanged = null;
+        Pair<ItemStack, UpgradeCapsuleRecipe> upgraded = null;
 
         // create reference ItemStacks from json recipes
         // used for creative tab and JEI, disabled recipes should not raise here
         for (RecipeHolder<?> recipeHolder : recipes) {
             var recipe = recipeHolder.value();
             if (recipeHolder.id().identifier().getNamespace().equals("capsule") && hasNoEmptyTagsIngredient(recipe)) {
+                ids.add(recipeHolder.id().identifier());
                 if (recipe instanceof BlueprintCapsuleRecipe blueprint) {
-                    blueprintCapsules.add(Pair.of(blueprint.getResultItem(), blueprint));
-                } else if (recipe instanceof RecoveryCapsuleRecipe recovery) {
-                    recoveryCapsule = Pair.of(recovery.getResultItem(), recovery);
+                    blueprints.add(Pair.of(blueprint.getResultItem(), blueprint));
+                } else if (recipe instanceof RecoveryCapsuleRecipe recoveryRecipe) {
+                    recovery = Pair.of(recoveryRecipe.getResultItem(), recoveryRecipe);
                 } else if (recipe instanceof UpgradeCapsuleRecipe upgrade) {
-                    upgradedCapsule = Pair.of(upgrade.getResultItem(), upgrade);
+                    upgraded = Pair.of(upgrade.getResultItem(), upgrade);
                 } else if (recipe instanceof BlueprintChangeRecipe blueprintChange) {
-                    blueprintChangedCapsule = Pair.of(blueprintChange.getResultItem(), blueprintChange);
+                    blueprintChanged = Pair.of(blueprintChange.getResultItem(), blueprintChange);
                 } else if (recipe instanceof PrefabsBlueprintAggregatorRecipe agg) {
                     for (PrefabsBlueprintAggregatorRecipe.PrefabsBlueprintCapsuleRecipe aggregatorRecipe : agg.recipes) {
-                        blueprintPrefabs.add(Pair.of(aggregatorRecipe.getResultItem(), aggregatorRecipe.recipe));
+                        prefabs.add(Pair.of(aggregatorRecipe.getResultItem(), aggregatorRecipe.recipe));
                     }
                 } else if (recipe instanceof ShapedRecipe shaped) {
                     ItemStack output = shaped.assemble(CraftingInput.EMPTY);
                     if (output.getItem() instanceof CapsuleItem) {
                         if (CapsuleItem.isOverpowered(output)) {
-                            CapsuleItems.opCapsuleList.put(output, shaped);
+                            opCapsules.put(output, shaped);
                         } else {
-                            CapsuleItems.capsuleList.put(output, shaped);
+                            capsules.put(output, shaped);
                         }
                     }
                 }
             }
         }
 
-        if (CapsuleItems.capsuleList.size() > 0) {
-            unlabelledCapsule = Pair.of(getUnlabelledCapsule(CapsuleItems.capsuleList.firstKey()), null);
-            deployedCapsule = Pair.of(getDeployedCapsule(CapsuleItems.capsuleList.firstKey()), null);
-        }
+        blueprintCapsules = blueprints;
+        blueprintPrefabs = prefabs;
+        capsuleList = capsules;
+        opCapsuleList = opCapsules;
+        recoveryCapsule = recovery;
+        blueprintChangedCapsule = blueprintChanged;
+        upgradedCapsule = upgraded;
+        unlabelledCapsule = capsules.isEmpty() ? null : Pair.of(getUnlabelledCapsule(capsules.firstKey()), null);
+        deployedCapsule = capsules.isEmpty() ? null : Pair.of(getDeployedCapsule(capsules.firstKey()), null);
+        clientRecipes = List.copyOf(ids);
+        clientRecipesListeners.forEach(Runnable::run);
     }
 
     /**
