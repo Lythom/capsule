@@ -145,7 +145,7 @@ public class Blueprint {
         Block block = state.getBlock();
         CompoundTag blockNBT = blockInfo.nbt();
         try {
-            // the blocks of two blocks (doors, tall plants, beds) are paid once, by the lower half or the head
+            // the blocks of two blocks (doors, tall plants, beds and straw beds) are paid once, by the lower half or the head
             if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
                 return ItemStack.EMPTY;
 

@@ -51,11 +51,12 @@ modrinth_url() {
     download "$1" "$2/$(basename "$1" | python3 -c 'import re,sys,urllib.parse; print(re.sub(r"[ ()\[\]]", "_", urllib.parse.unquote(sys.stdin.read().strip())))')"
 }
 
-# The claim mods tested on real servers, Modrinth project:sha1. Fabric: Get Off My Lawn ReServed 1.21.0+26.2 with
-# Polymer 0.17.5+26.2 (it requires polymer-core), Open Parties and Claims 0.33.0, Flan 26.2-1.12.8 (validate-all.sh and
-# multiplayer.sh). NeoForge: the versions of -PmodCompat (gradle.properties), Open Parties and Claims and Flan
-FABRIC_CLAIM_MODS=(goml-reserved:1fb10a769a0f338b62ff23aeb25c61955a96565b polymer:115afd5dc50584d1ac294fe71b5aeb4e9138e434
-    open-parties-and-claims:138c08aecb5c3a1d57ea18054fda8735bbc2fa1e flan:4919b45aa772eaae4eff13253e9632b9b9deebbb)
+# The claim mods tested on real servers, Modrinth project:sha1. Fabric: Get Off My Lawn ReServed 1.22.0+26.3-rc-1 (its
+# only 26.3 build, made for 26.3-rc-1) with Polymer 0.18.7+26.3 (it requires polymer-core), Open Parties and Claims
+# 0.33.0, Flan 26.3-1.12.9 (validate-all.sh and multiplayer.sh). NeoForge: the versions of -PmodCompat
+# (gradle.properties), Open Parties and Claims and Flan
+FABRIC_CLAIM_MODS=(goml-reserved:07f6e3cdfed1f2d2fb3a2d624b1d8a848bab8939 polymer:64f34c2b04f267ea1bf9aa5971811ec870535814
+    open-parties-and-claims:190876f04783118573ad6808ff868ac6576f279d flan:b7ad503bb7c029c3355f97053e14d09a903e9940)
 
 # claim_mods <loader> <dir>: the jars of the claim mods of the loader in dir (emptied first)
 claim_mods() {

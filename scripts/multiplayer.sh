@@ -138,6 +138,10 @@ until grep -q 'Done (' "$OUT/server.log" 2> /dev/null; do
 done
 
 # --- the proxies and the clients
+# Since 26.3 the game opens its window with SDL and asks for an sRGB framebuffer, which no GLX visual of Xvfb offers
+# ("Couldn't find matching GLX visual"): SDL goes through EGL instead (Mesa's libEGL, package libegl1)
+ldconfig -p | grep -q 'libEGL\.so\.1' || { echo "FAIL: no libEGL.so.1 (install libegl1): SDL needs EGL under Xvfb"; exit 1; }
+export SDL_VIDEO_FORCE_EGL=1
 PROXY_PORTS=()
 for role in a b; do
     port="$(free_port)"

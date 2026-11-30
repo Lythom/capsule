@@ -83,25 +83,26 @@ Known visual issues:
 
 ## Multiplayer on a real server
 
-`scripts/validate-all.sh --multiplayer` on 2026-11-29 (NeoForge 26.2.0.95, Fabric Loader 0.20.1 / Fabric API
-0.161.0+26.2, production clients, claim mods of `scripts/lib.sh`): the four runs pass. Times in milliseconds, from the
-action of one client to what a client sees, on client ticks (up to 50 ms late); one-way delay ± 30 %:
+`scripts/validate-all.sh --multiplayer` on 2026-11-29 (NeoForge 26.3.0.118, Fabric Loader 0.20.1 / Fabric API
+0.167.0+26.3, production clients, claim mods of `scripts/lib.sh`): the four runs pass, as on 26.2 (results in this file
+on branch `dev-1.26.2`). Times in milliseconds, from the action of one client to what a client sees, on client ticks
+(up to 50 ms late); one-way delay ± 30 %:
 
 | | NeoForge 100 ms | Fabric 100 ms | NeoForge 300 ms | Fabric 300 ms |
 |---|---|---|---|---|
 | checks | 42 pass | 56 pass | 42 pass | 56 pass |
-| right click → capsule activated, for A | 342 | 406 | 931 | 803 |
-| A's right click → capsule activated in A's hand, for B | 377 | 381 | 900 | 804 |
-| A's right click → deploy preview drawn for A | 426 | 605 | 927 | 894 |
-| A's throw → thrown capsule seen by B | 329–375 | 389–436 | 738–774 | 776–885 |
-| A's throw → captured house gone for B (flight included) | 1610 | 1519 | 2013 | 2049 |
-| A's throw → deployed house for B (flight included) | 1207 | 1325 | 1715 | 1652 |
-| throw → Loyalty capsule back in A's inventory, deployed | 1180 | 1156 | 1535 | 1520 |
-| A's undeploy → blocks gone for B | 551 | 598 | 1143 | 980 |
-| label typed → label on the server | 149 | 138 | 360 | 322 |
-| label typed → label in A's hand, for B | 352 | 320 | 816 | 658 |
-| A drops the capsule → its label on the dropped item, for B | 383 | 345 | 811 | 807 |
-| capture base powered (redstone, fires 4 ticks later) → deployed blocks for the other client | 406–457 | 419–457 | 573–759 | 601–725 |
+| right click → capsule activated, for A | 474 | 469 | 776 | 860 |
+| A's right click → capsule activated in A's hand, for B | 444 | 483 | 748 | 903 |
+| A's right click → deploy preview drawn for A | 479 | 519 | 977 | 1050 |
+| A's throw → thrown capsule seen by B | 329–476 | 345–403 | 820–862 | 804–902 |
+| A's throw → captured house gone for B (flight included) | 1775 | 1586 | 2166 | 2082 |
+| A's throw → deployed house for B (flight included) | 1198 | 1153 | 1687 | 1785 |
+| throw → Loyalty capsule back in A's inventory, deployed | 1148 | 1093 | 1488 | 1504 |
+| A's undeploy → blocks gone for B | 699 | 509 | 1154 | 1153 |
+| label typed → label on the server | 130 | 135 | 290 | 367 |
+| label typed → label in A's hand, for B | 328 | 304 | 724 | 665 |
+| A drops the capsule → its label on the dropped item, for B | 365 | 375 | 773 | 733 |
+| capture base powered (redstone, fires 4 ticks later) → deployed blocks for the other client | 377–471 | 407–476 | 567–683 | 602–707 |
 
 What the runs show:
 

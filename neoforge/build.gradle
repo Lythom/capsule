@@ -31,10 +31,11 @@ neoForge {
             client()
             systemProperty 'capsule.clientsmoke', 'true'
             programArguments.addAll '--width', '1280', '--height', '720'
-            // NeoForge turns on vanilla's GL draw validation in dev runs; Iris 1.11.4 pipelines trip it (an
-            // ArrayIndexOutOfBoundsException in GlCommandEncoder#validateDraw while Iris draws the hand), production
-            // clients never run it. scripts/client-smoke.sh sets it with SHADER_PACK
-            if (project.hasProperty('disableGlValidation')) systemProperty 'neoforge.disableGlValidation', 'true'
+            // NeoForge turns on vanilla's draw validation in dev runs (FrontendGpuDevice.STRICT_VALIDATION on 26.3);
+            // Iris pipelines trip it (on 26.3 "Missing uniform InSampler" in FrontendRenderPass#validateDraw while
+            // Iris samples the center depth before the hand), production clients never run it.
+            // scripts/client-smoke.sh sets it with SHADER_PACK. The property was neoforge.disableGlValidation on 26.2
+            if (project.hasProperty('disableGlValidation')) systemProperty 'neoforge.disableBlaze3DValidation', 'true'
             // staged scenes recorded for the changelog instead of the smoke scenario, see scripts/showcase.sh
             if (project.hasProperty('showcase')) {
                 systemProperty 'capsule.showcase', 'true'
@@ -81,7 +82,8 @@ dependencies {
     compileOnly("me.shedaniel:RoughlyEnoughItems-default-plugin-neoforge:${rei_version}") { transitive = false }
     localRuntime([
             jei : "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}",
-            rei : ["me.shedaniel:RoughlyEnoughItems-neoforge:${rei_version}", "dev.architectury:architectury-neoforge:${architectury_version}"],
+            rei : ["me.shedaniel:RoughlyEnoughItems-neoforge:${rei_version}", "dev.architectury:architectury-neoforge:${architectury_version}",
+                    "me.shedaniel.cloth:cloth-config-neoforge:${cloth_config_version}"],
     ][findProperty('recipeViewer') ?: 'jei'])
 
     // the protection mods whose API Capsule calls when they are loaded (#91, #119)
@@ -106,14 +108,20 @@ dependencies {
         gametestRuntimeOnly modrinth('flan', flan_neoforge_version)
     }
 
-    // mods of the known incompatibilities (wiki), opt-in: -Pincompat
+    // mods of the known incompatibilities (wiki), opt-in: -Pincompat. Slug and Modrinth version id; Corail Tombstone
+    // (TombstoneTests, registered when the mod is loaded) had a 26.2 build but has none for 26.3, so the list is empty
+    // and -Pincompat runs the usual tests: add a mod back here when it has a 26.3 build
     if (project.hasProperty('incompat')) {
-        gametestRuntimeOnly modrinth('corail-tombstone', tombstone_version)
+        def incompatMods = [:]
+        if (incompatMods.isEmpty()) {
+            logger.lifecycle("-Pincompat: no mod of the known incompatibilities has a build for Minecraft ${minecraft_version}, none is loaded")
+        }
+        incompatMods.each { slug, version -> gametestRuntimeOnly modrinth(slug, version) }
     }
 }
 
 // Refined Storage, Mekanism, Immersive Engineering and Super Factory Manager, known incompatibilities too, have no
-// build for Minecraft 26.2: their tests stay in the sources, out of the build, until they have one
+// build for Minecraft 26.2 or 26.3: their tests stay in the sources, out of the build, until they have one
 sourceSets.gametest.java {
     exclude 'capsule/gametest/RefinedStorageTests.java'
     exclude 'capsule/gametest/MekanismTests.java'
