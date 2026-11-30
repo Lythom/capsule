@@ -259,6 +259,15 @@ public class ClientSmokeTest {
                             .toList();
                     scenario.check(name + " lists every capsule tier", tiersNotListed.isEmpty(),
                             CapsuleItems.capsuleList.size() + " tiers, not in the item list: " + tiersNotListed);
+                    RecipeViewerProbe.FirstLoad firstLoad = viewer.firstLoad();
+                    if (firstLoad != null) {
+                        List<String> notListedFirst = tiersMissingFrom(firstLoad.listed());
+                        List<String> withoutRecipeFirst = tiersMissingFrom(firstLoad.crafted());
+                        scenario.check(name + " had every capsule tier, its recipe and the information pages when it first loaded",
+                                notListedFirst.isEmpty() && withoutRecipeFirst.isEmpty() && firstLoad.informationPages() > 0,
+                                CapsuleItems.capsuleList.size() + " tiers, not in the item list: " + notListedFirst + ", without recipe: "
+                                        + withoutRecipeFirst + ", " + firstLoad.informationPages() + " capsule information pages");
+                    }
                     List<RecipeHolder<CraftingRecipe>> special = RecipeViewerContent.craftingRecipes();
                     List<String> specialWithoutRecipe = special.stream()
                             .filter(recipe -> viewer.craftingRecipes(recipe.value().getResultItem(mc().level.registryAccess())) == 0)
@@ -274,6 +283,13 @@ public class ClientSmokeTest {
                     if (mc().screen != null) screenshot("09-" + name.toLowerCase(Locale.ROOT) + "-capsule-recipes");
                 })
                 .run("close", () -> mc().setScreen(null));
+    }
+
+    private static List<String> tiersMissingFrom(List<ItemStack> stacks) {
+        return CapsuleItems.capsuleList.keySet().stream()
+                .filter(tier -> stacks.stream().noneMatch(stack -> ItemStack.isSameItemSameComponents(stack, tier)))
+                .map(tier -> CapsuleItem.getSize(tier) + "/" + Integer.toHexString(CapsuleItem.getMaterialColor(tier)))
+                .toList();
     }
 
     private void deployScenario() {

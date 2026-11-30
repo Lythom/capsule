@@ -256,7 +256,10 @@ scripts/client-smoke.sh fabric
     `config/capsule/prefabs`, blueprint change), and every capsule tier in its item list; `SKIP recipe viewers` when
     none is installed. REI reloads on the client thread in this run (its `registerRecipesInAnotherThread` off): it
     then always lists the items before the client reads the recipes, and its recipes once it has read them, the order
-    a reload in another thread usually hides;
+    a reload in another thread usually hides. On NeoForge, the run starts JEI on the first join before the listeners
+    of `RecipesUpdatedEvent` with the normal priority (`NeoForgeClientSmoke`), as JEI before 19.36 can in a modpack
+    (newer JEI starts last), and checks what JEI had when it first loaded: every capsule tier in its item list and
+    its recipes, and the information pages (JEI restarts at the end of the event, which hides that start);
   - the deployed chest keeps its 5 diamonds, the blueprint preview has as many blocks as the blueprint, the modded
     blocks deploy;
   - the capture animation draws frames with `captureAnimation` on and none with it off;

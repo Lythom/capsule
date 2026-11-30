@@ -8,6 +8,7 @@ import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.recipe.IFocus;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
@@ -19,6 +20,7 @@ import java.util.List;
 @JeiPlugin
 public class JeiSmokePlugin implements IModPlugin, RecipeViewerProbe {
     private static IJeiRuntime runtime;
+    private static FirstLoad firstLoad;
 
     @Override
     public ResourceLocation getPluginUid() {
@@ -28,6 +30,23 @@ public class JeiSmokePlugin implements IModPlugin, RecipeViewerProbe {
     @Override
     public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
         runtime = jeiRuntime;
+        if (firstLoad == null) {
+            List<ItemStack> listed = jeiRuntime.getIngredientManager().getAllIngredients(VanillaTypes.ITEM_STACK).stream()
+                    .filter(RecipeViewerProbe::isCapsule)
+                    .map(ItemStack::copy)
+                    .toList();
+            List<ItemStack> crafted = jeiRuntime.getRecipeManager().createRecipeLookup(RecipeTypes.CRAFTING).get()
+                    .map(recipe -> recipe.value().getResultItem(Minecraft.getInstance().level.registryAccess()))
+                    .filter(RecipeViewerProbe::isCapsule)
+                    .map(ItemStack::copy)
+                    .toList();
+            firstLoad = new FirstLoad(listed, crafted, capsuleInformationPages());
+        }
+    }
+
+    @Override
+    public FirstLoad firstLoad() {
+        return firstLoad;
     }
 
     @Override

@@ -29,6 +29,21 @@ interface RecipeViewerProbe {
     boolean lists(ItemStack stack);
 
     /**
+     * What the viewer had once it first loaded its plugins, for a viewer that reloads them later on its own (JEI
+     * restarts when the recipes arrive again), which would hide what a player sees until then. Null if not recorded.
+     */
+    default FirstLoad firstLoad() {
+        return null;
+    }
+
+    /**
+     * The capsule stacks of the item list, the capsule outputs of the crafting recipes and the number of capsule
+     * information pages.
+     */
+    record FirstLoad(List<ItemStack> listed, List<ItemStack> crafted, long informationPages) {
+    }
+
+    /**
      * Called on the title screen, before the world is created.
      */
     default void beforeWorld() {
