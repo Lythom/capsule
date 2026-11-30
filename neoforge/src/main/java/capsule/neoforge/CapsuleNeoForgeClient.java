@@ -5,22 +5,27 @@ import capsule.blocks.CapsuleBlocks;
 import capsule.blocks.CaptureBER;
 import capsule.client.CapsulePreviewHandler;
 import capsule.client.ClientConfig;
+import capsule.client.render.CapsuleStateProperty;
+import capsule.client.render.CapsuleTintSource;
+import capsule.client.render.CustomRenderType;
+import capsule.client.render.IrisCompat;
 import capsule.gui.LabelGui;
 import capsule.items.CapsuleItem;
 import capsule.items.CapsuleItems;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.item.ItemProperties;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
-import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
+import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
+import net.neoforged.neoforge.client.event.RecipesReceivedEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RegisterRangeSelectItemModelPropertyEvent;
+import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -37,23 +42,24 @@ public class CapsuleNeoForgeClient {
 
         CapsuleMod.openGuiScreenCommon = LabelGui::open;
 
-        modEventBus.addListener((FMLClientSetupEvent event) -> event.enqueueWork(() -> ItemProperties.register(
-                CapsuleItems.CAPSULE.get(),
-                ResourceLocation.fromNamespaceAndPath(CapsuleMod.MODID, "state"),
-                (stack, world, entity, seed) -> CapsuleItem.getState(stack).getValue()
-        )));
-        modEventBus.addListener((RegisterColorHandlersEvent.Item event) ->
-                event.register(CapsuleItem::getColorFromItemstack, CapsuleItems.CAPSULE.get()));
+        // read by assets/capsule/items/capsule.json
+        modEventBus.addListener((RegisterRangeSelectItemModelPropertyEvent event) ->
+                event.register(CapsuleStateProperty.ID, CapsuleStateProperty.MAP_CODEC));
+        modEventBus.addListener((RegisterColorHandlersEvent.ItemTintSources event) ->
+                event.register(CapsuleTintSource.ID, CapsuleTintSource.MAP_CODEC));
+        modEventBus.addListener((RegisterRenderPipelinesEvent event) -> CustomRenderType.PIPELINES.forEach(event::registerPipeline));
+        IrisCompat.assignPipelines();
         modEventBus.addListener((EntityRenderersEvent.RegisterRenderers event) ->
                 event.registerBlockEntityRenderer(CapsuleBlocks.MARKER_TE.get(), CaptureBER::new));
 
         IEventBus bus = NeoForge.EVENT_BUS;
-        bus.addListener((RecipesUpdatedEvent event) -> CapsuleItems.registerRecipesClient(event.getRecipeManager()));
-        bus.addListener((RenderLevelStageEvent event) -> {
-            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
-                CapsulePreviewHandler.onLevelRenderLast(event.getLevelRenderer(), event.getPoseStack(), event.getPartialTick().getGameTimeDeltaPartialTick(true));
-            }
-        });
+        bus.addListener((RecipesReceivedEvent event) -> CapsuleItems.registerRecipesClient(event.getRecipeMap().byType(RecipeType.CRAFTING)));
+        // gathered during the level extraction, submitted to the frame's collector (not drawn after the translucent
+        // blocks: 26.3 skips that stage when Improved Transparency is on)
+        bus.addListener((ExtractLevelRenderStateEvent event) -> CapsulePreviewHandler.extractFrame(
+                event.getCamera().position(), event.getDeltaTracker().getGameTimeDeltaPartialTick(true)));
+        bus.addListener((SubmitCustomGeometryEvent event) -> CapsulePreviewHandler.submitFrame(
+                event.getSubmitNodeCollector(), event.getPoseStack()));
         bus.addListener((ClientChatReceivedEvent event) -> CapsulePreviewHandler.onChatMessage(event.getMessage()));
         bus.addListener((PlayerTickEvent.Pre event) -> {
             if (event.getEntity() instanceof LocalPlayer player) CapsulePreviewHandler.onLocalPlayerTick(player);

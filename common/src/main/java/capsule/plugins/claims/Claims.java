@@ -5,6 +5,7 @@ import capsule.items.CapsuleItem;
 import capsule.items.CapsuleItems;
 import capsule.platform.Services;
 import capsule.plugins.claims.ClaimAdapter.Claim;
+import capsule.recipes.BlueprintCapsuleRecipe;
 import com.mojang.authlib.GameProfile;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -16,7 +17,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.GameProfileCache;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.server.players.UserNameToIdResolver;
+import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -142,9 +145,9 @@ public final class Claims {
     @Nullable
     public static ServerPlayer fakePlayer(ServerLevel level, @Nullable UUID id) {
         if (id == null) return null;
-        GameProfileCache profiles = level.getServer().getProfileCache();
-        GameProfile profile = profiles == null ? null : profiles.get(id).orElse(null);
-        return Services.PLATFORM.fakePlayer(level, profile != null ? profile : new GameProfile(id, "[Capsule]"));
+        UserNameToIdResolver profiles = level.getServer().services().nameToIdCache();
+        NameAndId known = profiles == null ? null : profiles.get(id).orElse(null);
+        return Services.PLATFORM.fakePlayer(level, new GameProfile(id, known != null ? known.name() : "[Capsule]"));
     }
 
     /**
@@ -186,7 +189,7 @@ public final class Claims {
                 if (inBox == null) continue;
                 for (int chunkX = inBox.minX() >> 4; chunkX <= inBox.maxX() >> 4; chunkX++) {
                     for (int chunkZ = inBox.minZ() >> 4; chunkZ <= inBox.maxZ() >> 4; chunkZ++) {
-                        adapterClaims.computeIfAbsent(ChunkPos.asLong(chunkX, chunkZ), k -> new ArrayList<>()).add(claim);
+                        adapterClaims.computeIfAbsent(ChunkPos.pack(chunkX, chunkZ), k -> new ArrayList<>()).add(claim);
                     }
                 }
             }
@@ -197,7 +200,7 @@ public final class Claims {
         LongSet deniedColumns = perBlock ? LongSets.EMPTY_SET : deniedColumns(level, box, claimsByChunk, actor);
 
         return pos -> {
-            long chunk = ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4);
+            long chunk = ChunkPos.pack(pos.getX() >> 4, pos.getZ() >> 4);
             List<List<Claim>> chunkClaims = claimsByChunk.get(chunk);
             boolean claimed = false;
             if (chunkClaims != null) {
@@ -220,7 +223,7 @@ public final class Claims {
         LongSet denied = new LongOpenHashSet();
         for (int chunkX = box.minX() >> 4; chunkX <= box.maxX() >> 4; chunkX++) {
             for (int chunkZ = box.minZ() >> 4; chunkZ <= box.maxZ() >> 4; chunkZ++) {
-                long chunk = ChunkPos.asLong(chunkX, chunkZ);
+                long chunk = ChunkPos.pack(chunkX, chunkZ);
                 BoundingBox column = intersection(box, new BoundingBox(chunkX << 4, box.minY(), chunkZ << 4, (chunkX << 4) + 15, box.maxY(), (chunkZ << 4) + 15));
                 BlockPos probe = unclaimedPosition(column, claimsByChunk.getOrDefault(chunk, List.of()));
                 if (probe != null && !Services.PLATFORM.canPlaceBlock(level, probe, actor)) denied.add(chunk);
@@ -265,10 +268,10 @@ public final class Claims {
         RecipeManager recipes = server.getRecipeManager();
         if (recipes != tiersRecipes) {
             // copies: getSize resizes invalid sizes, the recipe results are shared
-            largestTier = recipes.getAllRecipesFor(RecipeType.CRAFTING).stream()
+            largestTier = recipes.getRecipes().stream()
                     .map(RecipeHolder::value)
-                    .filter(recipe -> recipe instanceof ShapedRecipe && CapsuleItems.hasNoEmptyTagsIngredient(recipe))
-                    .map(recipe -> recipe.getResultItem(server.registryAccess()).copy())
+                    .filter(recipe -> recipe.getType() == RecipeType.CRAFTING && recipe instanceof ShapedRecipe && CapsuleItems.hasNoEmptyTagsIngredient(recipe))
+                    .map(recipe -> recipe instanceof BlueprintCapsuleRecipe blueprint ? blueprint.getResultItem() : ((ShapedRecipe) recipe).assemble(CraftingInput.EMPTY))
                     .filter(capsule -> capsule.getItem() instanceof CapsuleItem && !CapsuleItem.isOverpowered(capsule))
                     .mapToInt(CapsuleItem::getSize)
                     .max().orElse(1);

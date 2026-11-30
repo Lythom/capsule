@@ -9,8 +9,10 @@ import capsule.items.ThrownCapsules;
 import capsule.loot.CapsuleLootTableHook;
 import capsule.loot.StarterLoot;
 import capsule.network.CapsuleNetwork;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -21,9 +23,11 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import net.neoforged.neoforge.event.LootTableLoadEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.enchanting.EnchantmentLevelSetEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -54,7 +58,10 @@ public class CapsuleNeoForge {
         bus.addListener(EventPriority.HIGH, (ServerStartingEvent event) -> CapsuleMod.serverStarting(event.getServer()));
         bus.addListener(EventPriority.HIGH, (ServerStoppedEvent event) -> CapsuleMod.serverStopped());
         bus.addListener((RegisterCommandsEvent event) -> CapsuleMod.registerCommands(event.getDispatcher()));
-        bus.addListener((AddReloadListenerEvent event) -> event.addListener(CapsuleMod.reloadListener()));
+        bus.addListener((AddServerReloadListenersEvent event) ->
+                event.addListener(Identifier.fromNamespaceAndPath(CapsuleMod.MODID, "templates"), CapsuleMod.reloadListener()));
+        // the creative tab, the recipe viewers and the prefab recipes are built from the crafting recipes on the client
+        bus.addListener((OnDatapackSyncEvent event) -> event.sendRecipes(RecipeType.CRAFTING));
         bus.addListener(EventPriority.HIGHEST, (EntityJoinLevelEvent event) -> {
             if (StructureSaver.isPreventedDrop(event.getEntity())) event.setCanceled(true);
         });
@@ -71,6 +78,10 @@ public class CapsuleNeoForge {
         bus.addListener((PlayerTickEvent.Post event) -> CapsuleItem.onPlayerTick(event.getEntity()));
         bus.addListener((LevelTickEvent.Post event) -> {
             if (event.getLevel() instanceof ServerLevel level) RecallEnchant.onWorldTickEvent(level);
+        });
+        // last, so that one-use capsules stay refused whatever other mods set
+        bus.addListener(EventPriority.LOWEST, (EnchantmentLevelSetEvent event) -> {
+            if (CapsuleItem.refusesEnchantingTable(event.getItem())) event.setEnchantLevel(0);
         });
         bus.addListener((PlayerInteractEvent.LeftClickBlock event) -> {
             if (!event.isCanceled() && CapsuleItem.onLeftClickBlock(event.getEntity(), event.getLevel())) event.setCanceled(true);

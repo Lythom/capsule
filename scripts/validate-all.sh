@@ -6,19 +6,29 @@ set -uo pipefail
 # =============================================================================
 #
 # Usage:
-#   scripts/validate-all.sh [--iris] [--modded] [--modpack] [--incompat] [--all]
+#   scripts/validate-all.sh [--iris] [--vulkan] [--modded] [--modpack] [--incompat] [--multiplayer] [--all]
 #
 # Runs, in order: the build (jars, loader import check), the unit tests, the GameTests of
 # each loader, the mod-compat GameTests (-PmodCompat) of each loader, the GameTests on the
 # release jars (scripts/prod-gametest.sh, on Fabric also with the claim mods) and its failure
 # proof, the release jars on real servers (scripts/prod-smoke.sh), and the client smoke test
-# of each loader with JEI, REI and EMI (scripts/client-smoke.sh). Slower variants, off by default:
-#   --iris     client smoke with Iris, Sodium and the MakeUp Ultra Fast shader pack
-#   --modded   client smoke with the mods of the modded block issues (#81, #94, #117, #76)
-#   --modpack  client smoke in a production NeoForge client with a Sinytra Connector
-#              modpack (MODPACK, default forgeulously-optimized:mPRwXMh4)
-#   --incompat GameTests with the mods of the known incompatibilities (-Pincompat), also on
-#              the NeoForge release jar
+# of each loader with JEI and REI (scripts/client-smoke.sh). Slower variants, off by default:
+#   --iris     client smoke with Iris, Sodium and a shader pack on both loaders, for each pack of IRIS_PACKS
+#              (space separated names of the SHADER_PACKS table below, default "makeup"; "all" for every one:
+#              MakeUp Ultra Fast, Complementary Reimagined, BSL, Photon)
+#   --vulkan   client smoke on the Vulkan backend of the game (lavapipe under Xvfb, package mesa-vulkan-drivers) on
+#              both loaders, then with Vitrail, which draws Complementary Reimagined there
+#   --modded   client smoke with the mods of the modded block issues (#81, #94, #117, #76):
+#              not available on Minecraft 26.2 yet (Ad Astra and Farmer's Delight have no
+#              26.2 build), the step is reported SKIP
+#   --modpack  client smoke in a production NeoForge client with a modpack (MODPACK, a
+#              Modrinth slug[:version id] or a .mrpack file), default Optimized FPS, the most downloaded
+#              NeoForge 26.2 pack on Modrinth (Iris and Sodium), with the MakeUp Ultra Fast shader pack
+#   --incompat GameTests with the mod of the known incompatibilities that has a 26.2 build
+#              (Corail Tombstone, -Pincompat), also on the NeoForge release jar
+#   --multiplayer  two production clients on a dedicated server through a link with latency
+#              (scripts/multiplayer.sh), on each loader with the claim mods, for each one-way delay of
+#              MULTIPLAYER_LATENCIES (milliseconds, default "100 300")
 #   --all      all of them
 # MODCOMPAT_LATEST=1 runs the mod-compat and incompatibility steps with the newest Modrinth
 # versions of their mods instead of the pinned ones (-PmodCompatLatest).
@@ -28,8 +38,8 @@ set -uo pipefail
 # build/client-smoke/<step>/ (screenshots, report.txt, console.log, client.log).
 # Downloads are cached outside the repository (CAPSULE_CACHE, default
 # ~/.cache/capsule-validation). GRADLE_ARGS adds arguments to every Gradle call.
-# Needs Java 21, python3, curl, xvfb-run and network access; Gradle runs on a Java 25 it
-# downloads itself (gradle/gradle-daemon-jvm.properties). Exit code 0 when every step passes.
+# Needs Java 25 on PATH (the release jars run on real servers with it), python3, curl, xvfb-run
+# and network access. Exit code 0 when every step passes (SKIP rows do not fail the run).
 # =============================================================================
 
 source "$(dirname "$0")/lib.sh"
@@ -40,20 +50,24 @@ LOCK=/tmp/capsule-heavy.lock
 GRADLE=(./gradlew ${GRADLE_ARGS:-})
 COMPAT=(${MODCOMPAT_LATEST:+-PmodCompatLatest})
 
-IRIS='' MODDED='' MODPACK_RUN='' INCOMPAT=''
+IRIS='' VULKAN='' MODDED='' MODPACK_RUN='' INCOMPAT='' MULTIPLAYER=''
 for arg in "$@"; do
     case "$arg" in
         --iris) IRIS=1 ;;
+        --vulkan) VULKAN=1 ;;
         --modded) MODDED=1 ;;
         --modpack) MODPACK_RUN=1 ;;
         --incompat) INCOMPAT=1 ;;
-        --all) IRIS=1 MODDED=1 MODPACK_RUN=1 INCOMPAT=1 ;;
-        *) sed -n '7,25p' "$0"; exit 1 ;;
+        --multiplayer) MULTIPLAYER=1 ;;
+        --all) IRIS=1 VULKAN=1 MODDED=1 MODPACK_RUN=1 INCOMPAT=1 MULTIPLAYER=1 ;;
+        *) sed -n '7,34p' "$0"; exit 1 ;;
     esac
 done
 for tool in java python3 curl xvfb-run flock; do
     command -v "$tool" > /dev/null || { echo "Missing $tool"; exit 1; }
 done
+java_major="$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *java\.specification\.version = //p')"
+[ "${java_major:-0}" -ge 25 ] 2> /dev/null || { echo "Java 25 is needed on PATH (found ${java_major:-none})"; exit 1; }
 
 rm -rf "$LOGS"
 mkdir -p "$LOGS"
@@ -76,7 +90,11 @@ step() {
         [ -z "$detail" ] || break
     done
     log="${log#"$ROOT"/}"
-    if [ -f "$SHOTS/$id/report.txt" ]; then
+    if [ -f "$ROOT/build/multiplayer/$id/report.txt" ]; then
+        local report="$ROOT/build/multiplayer/$id/report.txt"
+        detail="$(grep -c '^PASS' "$report") checks passed, $(grep -c '^FAIL' "$report") failed"
+        log="$log, build/multiplayer/$id/"
+    elif [ -f "$SHOTS/$id/report.txt" ]; then
         local report="$SHOTS/$id/report.txt"
         detail="$(grep -c '^PASS' "$report") checks passed, $(grep -c '^FAIL' "$report") failed, $(grep -c '^SKIP' "$report") skipped"
         log="$log, build/client-smoke/$id/"
@@ -85,12 +103,19 @@ step() {
     echo "   $result $detail"
 }
 
+# skip <id> <description> <reason>: records a step that cannot run
+skip() {
+    ROWS+=("SKIP|$2|0m00s|$3|-")
+    echo "== $2"
+    echo "   SKIP $3"
+}
+
 # expect_failure <command...>: runs the command with the failing test on, succeeds when it reports that one failure
 expect_failure() {
     local out status=0
     out="$(FAIL_ON_PURPOSE=1 "$@" 2>&1)" || status=$?
     echo "$out"
-    [ "$status" -ne 0 ] && grep -q '1 required tests failed' <<< "$out" && grep -q -- '- failsonpurpose' <<< "$out" || return 1
+    [ "$status" -ne 0 ] && grep -q '1 required tests failed' <<< "$out" && grep -q -- '- capsule:failsonpurpose' <<< "$out" || return 1
     echo "OK: the failing test was reported (exit status $status)"
 }
 
@@ -134,59 +159,104 @@ step modcompat-neoforge "mod-compat GameTests NeoForge" "${GRADLE[@]}" :neoforge
 step modcompat-fabric "mod-compat GameTests Fabric" "${GRADLE[@]}" :fabric:runGameTestServer -PmodCompat "${COMPAT[@]}"
 step prod-gametest-neoforge "GameTests on the NeoForge release jar" scripts/prod-gametest.sh "$NEO_JAR"
 step prod-gametest-fabric "GameTests on the Fabric release jar" scripts/prod-gametest.sh "$FABRIC_JAR"
-# Get Off My Lawn ReServed 1.13.1+1.21, Open Parties and Claims 0.32.7, Flan 1.12.8: GOML runs on real servers only
-compat_mods "$CACHE/modcompat/fabric" fabric goml-reserved:3c513317d251589d7c13f01f5beb2e4020387999 \
-    open-parties-and-claims:b992b683056fab2c3f462907901fdc4054a26529 flan:debe440eeb5440765115b1d50269df9014ba12ea
+# the claim mods of scripts/lib.sh (FABRIC_CLAIM_MODS): GOML runs on real servers only
+compat_mods "$CACHE/modcompat/fabric" fabric "${FABRIC_CLAIM_MODS[@]}"
 step prod-modcompat-fabric "Fabric release jar with the claim mods" \
     env EXTRA_MODS="$(ls "$CACHE/modcompat/fabric"/*.jar | tr '\n' ' ')" scripts/prod-gametest.sh "$FABRIC_JAR"
 step prod-gametest-proof-neoforge "NeoForge release jar: failure reported" expect_failure scripts/prod-gametest.sh "$NEO_JAR"
 step prod-gametest-proof-fabric "Fabric release jar: failure reported" expect_failure scripts/prod-gametest.sh "$FABRIC_JAR"
 step prod-smoke "release jars on dedicated servers" scripts/prod-smoke.sh "$NEO_JAR" "$FABRIC_JAR"
 for loader in neoforge fabric; do
-    for viewer in jei rei emi; do
+    for viewer in jei rei; do
         smoke "$loader-$viewer" "$loader" "$viewer"
     done
 done
 
+# Shader packs (Modrinth, name:sha1), the most downloaded ones with a 26.x version: MakeUp Ultra Fast 9.6a (the light
+# one, the default), Complementary Reimagined r5.10, BSL 10.1.8, Photon 1.4
+SHADER_PACKS=(makeup:15a581d5aa92cad742c079dd768aae59e0cd379a complementary:ce5f303920c12f858c6b4c27a521fe7a1ba70aea
+    bsl:e89818c8827d0131c102fb480c3c3446624db0df photon:96c7730f5891a42e39bbf1f0f5a98fa99628a7fe)
+IRIS_PACKS="${IRIS_PACKS:-makeup}"
+[ "$IRIS_PACKS" != all ] || IRIS_PACKS="${SHADER_PACKS[*]%%:*}"
+
+# shader_pack <name>: the zip of that pack of SHADER_PACKS, downloaded to the cache
+shader_pack() {
+    local entry
+    for entry in "${SHADER_PACKS[@]}"; do
+        [ "${entry%%:*}" = "$1" ] || continue
+        mods "$CACHE/shaderpacks/$1" "${entry#*:}"
+        ls "$CACHE/shaderpacks/$1"/*.zip
+        return
+    done
+    echo "Unknown shader pack $1 (known: ${SHADER_PACKS[*]%%:*})" >&2
+    return 1
+}
+
 if [ -n "$IRIS" ]; then
-    # Iris 1.8.12 / 1.8.8 and Sodium 0.6.13, MakeUp Ultra Fast 9.5g
-    mods "$CACHE/iris/neoforge" a3e6355915c7d3b2bc392724795113e51d289378 38af70fa4dc4b2aaac636e92fdba3bedd5a025e1
-    mods "$CACHE/iris/fabric" 4e0df4011503b4b36ba69877ea7247c1a47fea00 928a2598178c3a58b0638bab842f467d2e49251a
-    mods "$CACHE/iris/pack" 57938ae6e1c83a2758b2e5dab80061d5002e88e7
+    # Iris 1.11.4 and Sodium 0.9.2 for 26.2 (Sodium 0.9.4-beta.1 refuses Iris below 1.11.5)
+    mods "$CACHE/iris/neoforge" decfbe06505849620da8f1381c88af1e122ecdd3 e0a7838c8f733fecf0f2cb729e3439f70c21809f
+    mods "$CACHE/iris/fabric" bd0b24731a94b8fe164531e6345718d30ab08ed2 62a70961a5b3e06938e06ab5f2dc4c5a51cf3323
+    for pack in $IRIS_PACKS; do
+        pack_zip="$(shader_pack "$pack")" || exit 1
+        # MakeUp keeps the step names of the runs before the other packs: <loader>-iris, then <loader>-iris-<pack>
+        suffix="-$pack"
+        [ "$pack" != makeup ] || suffix=''
+        for loader in neoforge fabric; do
+            smoke "$loader-iris$suffix" "$loader" jei TIMEOUT=3000 SHADER_PACK="$pack_zip" \
+                EXTRA_MODS="$(ls "$CACHE/iris/$loader"/*.jar | tr '\n' ' ')"
+        done
+    done
+fi
+
+if [ -n "$VULKAN" ]; then
+    # The game's own Vulkan backend ("Prefer Vulkan (Experimental)"), then Vitrail 0.13.0-beta, which draws OptiFine
+    # format packs there (Complementary Reimagined), with Sodium 0.9.2, which it requires
     for loader in neoforge fabric; do
-        smoke "$loader-iris" "$loader" jei TIMEOUT=3000 SHADER_PACK="$(ls "$CACHE"/iris/pack/*.zip)" \
-            EXTRA_MODS="$(ls "$CACHE/iris/$loader"/*.jar | tr '\n' ' ')"
+        smoke "$loader-vulkan" "$loader" jei GRAPHICS_API=vulkan
+    done
+    mods "$CACHE/vitrail/neoforge" f928198a74822505f539197cfb58475e8d954e98 e0a7838c8f733fecf0f2cb729e3439f70c21809f
+    mods "$CACHE/vitrail/fabric" f928198a74822505f539197cfb58475e8d954e98 62a70961a5b3e06938e06ab5f2dc4c5a51cf3323
+    pack_zip="$(shader_pack complementary)" || exit 1
+    for loader in neoforge fabric; do
+        smoke "$loader-vitrail" "$loader" jei GRAPHICS_API=vulkan TIMEOUT=3000 SHADER_PACK="$pack_zip" \
+            EXTRA_MODS="$(ls "$CACHE/vitrail/$loader"/*.jar | tr '\n' ' ')"
     done
 fi
 
 if [ -n "$MODDED" ]; then
-    # NeoForge: Integrated Dynamics 1.38.0 (Cyclops Core, Common Capabilities, Integrated Tunnels, Refined Storage),
-    # Ad Astra 1.16.26 (Resourceful Lib, Resourceful Config, Common Storage Lib), Farmer's Delight 1.3.4
-    mods "$CACHE/modded/neoforge" e9616abb2fbca9e86e93c5c5b792e5c66b0c5518 e91a27152acfaed1f6992525c16907ad354b711d \
-        2bc5b853dda5e0fa121017dee218a9f49309c109 6c01dd38de67d1ce1d36ad14ef7eb6dc87907321 59d8e734ccb6eaab4cdf04093c55872af7a3e23a \
-        b6c4560cc625a6847e016af576954ff1f0431d99 24389c8e48ff0e8594e4686b750c494c66a5f8df 6bf2b6ea9c071c00a2abcdc552667fb6f7d21031 \
-        e0ba85038480d50a3816d5920014bfcccdbe7329 27675ddfcb8cc37e6ea1ab6c15051c7949d94657
-    # Fabric: Ad Astra 1.16.26 (same libraries), Farmer's Delight Refabricated 3.2.8
-    mods "$CACHE/modded/fabric" 905627aaeb61b5f0f5b36c376de43302d7099169 cb67e1302b5116953f45556cc61dbcf40d986ecd \
-        f6a0df7cf464d1c94458ef075bead82033add9c9 e04f6271136d36c75f5cb2bb58f6fd9efd52cf68 7adf7fbfbc29b87546b286a5d9a59358dfeca1e8
-    for loader in neoforge fabric; do
-        smoke "$loader-modded" "$loader" jei EXTRA_MODS="$(ls "$CACHE/modded/$loader"/*.jar | tr '\n' ' ')"
-    done
+    # The 1.21.1 run loaded Integrated Dynamics, Ad Astra and Farmer's Delight: Ad Astra and Farmer's Delight (NeoForge)
+    # have no 26.2 build (BACKLOG.md)
+    skip neoforge-modded "client smoke neoforge-modded" "no 26.2 build of the modded block mods"
+    skip fabric-modded "client smoke fabric-modded" "no 26.2 build of the modded block mods"
 fi
 
 if [ -n "$INCOMPAT" ]; then
     step incompat-neoforge "incompatibility GameTests NeoForge" "${GRADLE[@]}" :neoforge:runGameTestServer -Pincompat "${COMPAT[@]}"
-    # Refined Storage 2.0.9, Mekanism 10.7.19.85, Immersive Engineering 12.4.2-194, Super Factory Manager 4.34.0,
-    # Corail Tombstone 9.5.6
-    compat_mods "$CACHE/incompat/neoforge" neoforge refined-storage:59d8e734ccb6eaab4cdf04093c55872af7a3e23a \
-        mekanism:b78945c40cfe7640408f3fd1e44da385a8c8b805 immersiveengineering:a4e90c2df8009040f6d022433c5d76635944dd59 \
-        super-factory-manager:1c170062c486bd25a1161571b6c3cf9e6371611b corail-tombstone:d830d16caa20b0d23a44ed6b1d339bc22afc2460
+    # Corail Tombstone 9.9.4 for 26.2. Refined Storage, Mekanism, Immersive Engineering and Super Factory Manager have
+    # no 26.2 build: not tested (their GameTests are out of the build, neoforge/build.gradle)
+    compat_mods "$CACHE/incompat/neoforge" neoforge corail-tombstone:08ebdd2ecf6cba8ff389e3d123432a8e2a6466cd
     step prod-incompat-neoforge "NeoForge release jar, incompatible mods" \
         env EXTRA_MODS="$(ls "$CACHE/incompat/neoforge"/*.jar | tr '\n' ' ')" scripts/prod-gametest.sh "$NEO_JAR"
 fi
 
 if [ -n "$MODPACK_RUN" ]; then
-    smoke neoforge-modpack neoforge jei MODPACK="${MODPACK:-forgeulously-optimized:mPRwXMh4}"
+    if [ -n "${MODPACK:-}" ]; then
+        smoke neoforge-modpack neoforge jei MODPACK="$MODPACK"
+    else
+        # Optimized FPS 4.3.0 (NeoForge 26.2.0.88, Iris 1.11.4, Sodium 0.9.2) with MakeUp Ultra Fast on. The 1.21.1
+        # pack, Forgeulously Optimized, has no 26.x version
+        smoke neoforge-modpack neoforge jei MODPACK=optimized-fps:kdmJOWvh TIMEOUT=3000 SHADER_PACK="$(shader_pack makeup)"
+    fi
+fi
+
+if [ -n "$MULTIPLAYER" ]; then
+    # the step holds the lock already
+    for latency in ${MULTIPLAYER_LATENCIES:-100 300}; do
+        for loader in neoforge fabric; do
+            step "multiplayer-$loader-${latency}ms" "multiplayer $loader, ${latency} ms, claim mods" env MULTIPLAYER_NO_LOCK=1 \
+                OUT="$ROOT/build/multiplayer/multiplayer-$loader-${latency}ms" scripts/multiplayer.sh "$loader" --latency "$latency" --claims
+        done
+    done
 fi
 
 {

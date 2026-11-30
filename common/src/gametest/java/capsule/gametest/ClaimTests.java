@@ -14,21 +14,25 @@ import capsule.plugins.claims.ClaimAdapter;
 import capsule.plugins.claims.Claims;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.ShapedRecipe;
@@ -51,7 +55,6 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
-import java.util.stream.Stream;
 
 import static capsule.gametest.CapsuleTestUtils.assertTrue;
 import static capsule.gametest.CapsuleTestUtils.capture;
@@ -105,12 +108,12 @@ public class ClaimTests {
         return count;
     }
 
-    @GameTest(template = "empty", batch = "claimscale")
+    @CapsuleGameTest(template = "empty", batch = "claimscale")
     public static void claimQueriesScaleWithChunksAndRegionsNotBlocks(GameTestHelper helper) {
         int size = CapsuleItem.CAPSULE_MAX_CAPTURE_SIZE;
         BlockPos min = helper.absolutePos(new BlockPos(0, 1, 0));
         BoundingBox box = BoundingBox.fromCorners(min, min.offset(size - 1, size - 1, size - 1));
-        ChunkPos deniedChunk = new ChunkPos(min);
+        ChunkPos deniedChunk = ChunkPos.containing(min);
         ChunkPos unclaimedChunk = new ChunkPos(box.maxX() >> 4, box.maxZ() >> 4);
         AtomicInteger chunkQueries = new AtomicInteger();
         AtomicInteger regionQueries = new AtomicInteger();
@@ -126,7 +129,7 @@ public class ClaimTests {
                 if (!queried.equals(box)) return List.of();
                 return ClaimAdapter.perChunk(level, queried, (x, z) -> {
                     chunkQueries.incrementAndGet();
-                    return x == unclaimedChunk.x && z == unclaimedChunk.z ? null : x != deniedChunk.x || z != deniedChunk.z;
+                    return x == unclaimedChunk.x() && z == unclaimedChunk.z() ? null : x != deniedChunk.x() || z != deniedChunk.z();
                 });
             }
         };
@@ -191,7 +194,7 @@ public class ClaimTests {
     /**
      * A claim mod without adapter protecting one block, away from where its chunk column would be probed.
      */
-    @GameTest(template = "empty", batch = "claimprobe")
+    @CapsuleGameTest(template = "empty", batch = "claimprobe")
     public static void aSingleProtectedBlockStaysUpToTheLargestSurvivalCapsule(GameTestHelper helper) {
         ServerPlayer stranger = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         BlockPos corner = new BlockPos(1, 1, 1);
@@ -218,32 +221,25 @@ public class ClaimTests {
      * A modpack recipe crafting a capsule of even size: reading the largest survival capsule must not resize the
      * recipe result. After a reload, so that the new recipes are read. Its own batch: the reload replaces the recipes.
      */
-    @GameTest(template = "empty", batch = "claimtiers", timeoutTicks = 400)
+    @CapsuleGameTest(template = "empty", batch = "claimtiers", timeoutTicks = 400)
     public static void theLargestSurvivalCapsuleLeavesTheRecipesUnchanged(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         ItemStack even = CapsuleTestUtils.emptyCapsule(3);
         NBTHelper.updateTag(even, tag -> tag.putInt("size", 4));
-        RecipeHolder<ShapedRecipe> evenRecipe = new RecipeHolder<>(ResourceLocation.fromNamespaceAndPath(CapsuleMod.MODID, "test_even_size"),
-                new ShapedRecipe("", CraftingBookCategory.MISC, ShapedRecipePattern.of(Map.of('#', Ingredient.of(Items.BEDROCK)), "#"), even));
-        CompletableFuture<Integer> largest = server.reloadResources(server.getPackRepository().getSelectedIds()).thenApply(reloaded -> {
-            RecipeManager recipes = server.getRecipeManager();
-            List<RecipeHolder<?>> original = List.copyOf(recipes.getRecipes());
-            recipes.replaceRecipes(Stream.concat(original.stream(), Stream.of(evenRecipe)).toList());
-            try {
-                return Claims.perBlockMaxSize(server);
-            } finally {
-                recipes.replaceRecipes(original);
-            }
-        });
+        RecipeHolder<ShapedRecipe> evenRecipe = new RecipeHolder<>(ResourceKey.create(Registries.RECIPE, Identifier.fromNamespaceAndPath(CapsuleMod.MODID, "test_even_size")),
+                new ShapedRecipe(new Recipe.CommonInfo(true), new CraftingRecipe.CraftingBookInfo(CraftingBookCategory.MISC, ""),
+                        ShapedRecipePattern.of(Map.of('#', Ingredient.of(Items.BEDROCK)), "#"), ItemStackTemplate.fromNonEmptyStack(even)));
+        CompletableFuture<Integer> largest = server.reloadResources(server.getPackRepository().getSelectedIds()).thenApply(reloaded ->
+                CapsuleTestUtils.withRecipes(server.getRecipeManager(), List.of(evenRecipe), () -> Claims.perBlockMaxSize(server)));
         helper.succeedWhen(() -> {
             assertTrue(helper, largest.isDone(), "reloading");
-            int size = NBTHelper.getOrCreateTag(even).getInt("size");
+            int size = NBTHelper.getOrCreateTag(even).getIntOr("size", 0);
             assertTrue(helper, size == 4, "the recipe result keeps its size 4, not " + size);
             assertTrue(helper, largest.join() == 13 + 2 * Config.upgradeLimit, "the largest survival capsule is still netherite with every upgrade");
         });
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @CapsuleGameTest(template = "empty", batch = "claims")
     public static void claimsVetoCapturesAndDeploysOfOthers(GameTestHelper helper) {
         List<Component> messages = new ArrayList<>();
         ServerPlayer owner = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
@@ -282,15 +278,15 @@ public class ClaimTests {
      * as the blocks there, also in a zone holding no block; a capsule holding only entities cannot deploy them in the
      * claim of another player either.
      */
-    @GameTest(template = "empty", batch = "claims")
+    @CapsuleGameTest(template = "empty", batch = "claims")
     public static void claimsKeepTheirEntities(GameTestHelper helper) {
         ServerPlayer owner = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         ServerPlayer other = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 0));
         TestClaim claim = new TestClaim(helper, new BlockPos(0, 1, 0), new BlockPos(8, 4, 8), owner.getUUID());
         Claims.register(claim);
         helper.setBlock(2, 1, 2, Blocks.STONE);
-        ArmorStand onBlock = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(2, 2, 2));
-        ArmorStand alone = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(6, 1, 6));
+        ArmorStand onBlock = helper.spawn(EntityTypes.ARMOR_STAND, new BlockPos(2, 2, 2));
+        ArmorStand alone = helper.spawn(EntityTypes.ARMOR_STAND, new BlockPos(6, 1, 6));
         try {
             ItemStack capsule = CapsuleTestUtils.emptyCapsule(3);
             Capsule.captureAtPosition(capsule, other, 3, helper.getLevel(), helper.absolutePos(new BlockPos(1, 1, 1)));
@@ -318,7 +314,7 @@ public class ClaimTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @CapsuleGameTest(template = "empty", batch = "claims")
     public static void capsulesThrownByOfflinePlayersAreChecked(GameTestHelper helper) {
         ServerPlayer owner = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         ServerPlayer thrower = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 0));
@@ -342,7 +338,7 @@ public class ClaimTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @CapsuleGameTest(template = "empty", batch = "claims")
     public static void failedDeploysAreRolledBackInClaims(GameTestHelper helper) {
         ServerPlayer owner = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         helper.setBlock(1, 1, 1, Blocks.GOLD_BLOCK);
@@ -375,7 +371,7 @@ public class ClaimTests {
     /**
      * Blueprint undeploys and deploys refused by the claims, or because they cannot be checked, only say so.
      */
-    @GameTest(template = "empty", batch = "claims")
+    @CapsuleGameTest(template = "empty", batch = "claims")
     public static void refusedBlueprintsOnlyGiveTheClaimMessage(GameTestHelper helper) {
         ServerPlayer owner = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         List<Component> messages = new ArrayList<>();
@@ -440,7 +436,7 @@ public class ClaimTests {
     /**
      * A protection mod whose API changed: its adapter throws. It refuses everything, so it has a batch of its own.
      */
-    @GameTest(template = "empty", batch = "claimfailures")
+    @CapsuleGameTest(template = "empty", batch = "claimfailures")
     public static void failingClaimChecksRefuseCapturesAndDeploys(GameTestHelper helper) {
         List<Component> messages = new ArrayList<>();
         ServerPlayer player = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8), messages);
@@ -479,7 +475,7 @@ public class ClaimTests {
     /**
      * A protection mod loaded without the API its adapter needs.
      */
-    @GameTest(template = "empty", batch = "claimfailures")
+    @CapsuleGameTest(template = "empty", batch = "claimfailures")
     public static void protectionModsWithoutTheirApiRefuseCapturesAndDeploys(GameTestHelper helper) {
         List<Component> messages = new ArrayList<>();
         ServerPlayer player = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8), messages);
@@ -506,10 +502,10 @@ public class ClaimTests {
         if (placer != null) {
             helper.getBlockState(pos).getBlock().setPlacedBy(helper.getLevel(), helper.absolutePos(pos), helper.getBlockState(pos), placer, ItemStack.EMPTY);
         }
-        return helper.getBlockEntity(pos);
+        return helper.getBlockEntity(pos, BlockEntityCapture.class);
     }
 
-    @GameTest(template = "empty", batch = "claims", timeoutTicks = 200)
+    @CapsuleGameTest(template = "empty", batch = "claims", timeoutTicks = 200)
     public static void captureBasesActAsThePlayerWhoPlacedThem(GameTestHelper helper) {
         ServerPlayer owner = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         ServerPlayer other = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 0));
@@ -522,10 +518,10 @@ public class ClaimTests {
         }
         TestClaim claim = new TestClaim(helper, new BlockPos(0, 2, 2), new BlockPos(8, 2, 2), owner.getUUID());
         Claims.register(claim);
-        BlockEntityCapture placed = helper.getBlockEntity(ownerBase);
+        BlockEntityCapture placed = helper.getBlockEntity(ownerBase, BlockEntityCapture.class);
         assertTrue(helper, owner.getUUID().equals(placed.getPlacer()), "the base remembers who placed it");
         BlockEntityCapture reloaded = (BlockEntityCapture) BlockEntityCapture.loadStatic(placed.getBlockPos(), placed.getBlockState(),
-                placed.saveWithId(helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
+                placed.saveWithFullMetadata(helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
         assertTrue(helper, reloaded != null && owner.getUUID().equals(reloaded.getPlacer()), "the placer is saved with the base");
         reloaded.setRemoved();
         CapsuleTestUtils.removePlayer(owner);
@@ -537,7 +533,7 @@ public class ClaimTests {
                 .thenIdle(10)
                 .thenExecute(() -> {
                     helper.assertBlockNotPresent(Blocks.STONE, otherBase.above());
-                    BlockEntityCapture refused = helper.getBlockEntity(otherBase);
+                    BlockEntityCapture refused = helper.getBlockEntity(otherBase, BlockEntityCapture.class);
                     assertTrue(helper, CapsuleItem.hasState(refused.getItem(0), CapsuleState.LINKED), "the refused capsule stays linked");
                     assertTrue(helper, claim.askedFor.contains(owner.getUUID()) && claim.askedFor.contains(other.getUUID()), "bases are checked as their placer, even offline");
                     assertTrue(helper, claim.queries.get() == 2, "each base asks the claims once, got " + claim.queries.get());
@@ -548,10 +544,10 @@ public class ClaimTests {
 
     static DispenserBlockEntity dispenser(GameTestHelper helper, BlockPos pos) {
         helper.setBlock(pos, Blocks.DISPENSER.defaultBlockState().setValue(DispenserBlock.FACING, Direction.UP));
-        return helper.getBlockEntity(pos);
+        return helper.getBlockEntity(pos, DispenserBlockEntity.class);
     }
 
-    @GameTest(template = "empty", batch = "claims", timeoutTicks = 200)
+    @CapsuleGameTest(template = "empty", batch = "claims", timeoutTicks = 200)
     public static void capsulesUsedByNobodyAreRefusedInClaims(GameTestHelper helper) {
         ServerPlayer stranger = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         BlockPos legacyBaseInside = new BlockPos(1, 1, 2);
@@ -586,21 +582,21 @@ public class ClaimTests {
                     Claims.unregister(claim);
                     for (BlockPos pos : List.of(legacyBaseInside, dispenserInside)) {
                         helper.assertBlockNotPresent(Blocks.STONE, pos.above());
-                        DispenserBlockEntity machine = helper.getBlockEntity(pos);
+                        DispenserBlockEntity machine = helper.getBlockEntity(pos, DispenserBlockEntity.class);
                         assertTrue(helper, CapsuleItem.hasState(machine.getItem(0), CapsuleState.LINKED), "the refused capsule stays linked");
                     }
                 })
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", batch = "claims")
+    @CapsuleGameTest(template = "empty", batch = "claims")
     public static void deployedCaptureBasesActAsTheirDeployer(GameTestHelper helper) {
         ServerPlayer placer = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         ServerPlayer deployer = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 0));
         captureBase(helper, new BlockPos(1, 1, 1), placer);
         ItemStack capsule = capture(helper, new BlockPos(1, 1, 1), 1);
         assertTrue(helper, CapsuleTestUtils.deploy(helper, capsule, new BlockPos(5, 0, 5), deployer), "deploy should succeed");
-        BlockEntityCapture deployed = helper.getBlockEntity(new BlockPos(5, 1, 5));
+        BlockEntityCapture deployed = helper.getBlockEntity(new BlockPos(5, 1, 5), BlockEntityCapture.class);
         assertTrue(helper, deployer.getUUID().equals(deployed.getPlacer()), "a deployed base acts for its deployer, not " + deployed.getPlacer());
         CapsuleTestUtils.removePlayer(placer);
         CapsuleTestUtils.removePlayer(deployer);

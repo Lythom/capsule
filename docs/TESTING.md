@@ -1,17 +1,19 @@
 # Testing
 
 `scripts/validate-all.sh` runs every automated layer and prints one PASS/FAIL summary with the paths of the logs and
-screenshots (`--all` adds the Iris, modded blocks and modpack client runs): see [Everything at once](#everything-at-once).
+screenshots (`--all` adds the Iris, modded blocks, modpack and multiplayer runs): see [Everything at once](#everything-at-once).
 
-Five automated layers: JUnit unit tests and GameTests run on both loaders on every `./gradlew build`; the GameTests
+Six automated layers: JUnit unit tests and GameTests run on both loaders on every `./gradlew build`; the GameTests
 also run against the release jars on real servers; the production jar smoke test boots the built jars on real servers;
-the client smoke test plays a scenario in a real client, with JEI, REI or EMI, and takes screenshots. What remains
-manual is listed in `docs/MANUAL_VALIDATION.md`.
+the client smoke test plays a scenario in a real client, with JEI or REI, and takes screenshots; the multiplayer test
+plays a scenario with two production clients on a real server through a link with latency, claim mods included. What
+remains manual is listed in `docs/MANUAL_VALIDATION.md`.
 
-Minecraft and the mod run on Java 21. Gradle itself runs on Java 25 (Fabric Loom 1.18 needs it): the Gradle launcher
-starts its daemon on a Java 25 found on the machine, or downloads one (`gradle/gradle-daemon-jvm.properties`, kept in
-`~/.gradle/jdks`), and still compiles and runs the game with the Java 21 toolchain. The first build downloads and
-decompiles Minecraft for both loaders (several minutes), later runs take about two minutes.
+Minecraft 26.2, the mod and Gradle run on Java 25: the Gradle launcher starts its daemon on a Java 25 found on the
+machine, or downloads one (`gradle/gradle-daemon-jvm.properties`, kept in `~/.gradle/jdks`), and compiles and runs the
+game with the Java 25 toolchain. The scripts that start real servers and clients outside Gradle need Java 25 on `PATH`.
+The first build downloads and decompiles Minecraft for both loaders (several minutes), later runs take about two
+minutes.
 
 ## Layout
 
@@ -22,7 +24,7 @@ decompiles Minecraft for both loaders (several minutes), later runs take about t
 | `fabric` | Fabric glue (Loom); compiles the common sources into `Capsule-fabric-<mc>-<version>.jar`. Its gametest source set is a mod of its own, `capsule-gametest`, with the GameTests and the client smoke entrypoint |
 
 The test mods are packaged too, in `<loader>/build/test-mod/<release jar name>-gametest.jar` (task `testModJar`, part of
-`assemble`, remapped like the release jar on Fabric), so that the GameTests and the client smoke scenario run next to
+`assemble`), so that the GameTests and the client smoke scenario run next to
 the release jar in real servers and clients. They are never published: CI publishes `build/libs` only.
 
 ## Commands
@@ -32,20 +34,21 @@ the release jar in real servers and clients. They are never published: CI publis
 | `./gradlew build` | compile, jars, and `check` of every project: loader import check, unit tests and GameTests of both loaders | non-zero if anything fails |
 | `./gradlew check --continue` | every test layer, reporting all of them even if one fails | |
 | `./gradlew :neoforge:test` / `:fabric:test` | JUnit tests of `common/src/test/java` on one loader | non-zero if a test fails |
-| `./gradlew :neoforge:runGameTestServer` | the 112 NeoForge GameTests (110 common + 2 SecurityCraft) on a headless server | number of failed required tests |
-| `./gradlew :neoforge:runGameTestServer -PmodCompat` | the same plus the Waystones (2), Sophisticated Storage, WorldEdit, Open Parties and Claims and Flan tests (120) | number of failed required tests |
-| `./gradlew :neoforge:runGameTestServer -Pincompat` | the same plus the tests of the [known incompatibilities](#known-incompatibilities) (119) | number of failed required tests |
-| `./gradlew :fabric:runGameTestServer` | the 110 common GameTests on a headless Fabric server | number of failed required tests |
-| `./gradlew :fabric:runGameTestServer -PmodCompat` | the same plus the Open Parties and Claims and Flan tests (114) | number of failed required tests |
+| `./gradlew :neoforge:runGameTestServer` | the 117 NeoForge GameTests (114 common + 2 SecurityCraft + vanilla's `minecraft:always_pass`) on a headless server | number of failed required tests |
+| `./gradlew :neoforge:runGameTestServer -PmodCompat` | the same plus the Waystones (2), Sophisticated Storage, WorldEdit, Open Parties and Claims and Flan tests (125) | number of failed required tests |
+| `./gradlew :neoforge:runGameTestServer -Pincompat` | the same plus the tests of the [known incompatibilities](#known-incompatibilities) (118) | number of failed required tests |
+| `./gradlew :fabric:runGameTestServer` | the 115 Fabric GameTests (114 common + `minecraft:always_pass`) on a headless Fabric server | number of failed required tests |
+| `./gradlew :fabric:runGameTestServer -PmodCompat` | the same plus the Open Parties and Claims and Flan tests (119) | number of failed required tests |
 | `... -PmodCompatLatest` | with `-PmodCompat` or `-Pincompat`: the newest Modrinth versions of their mods instead of the pinned ones | |
 | `./gradlew :neoforge:runClient` / `:fabric:runClient` | a dev client with the mod and its GameTests | |
 | `scripts/prod-gametest.sh <jar>...` | the GameTests on real dedicated servers with the release jars, see below | non-zero if a test fails |
 | `scripts/prod-smoke.sh <jar>...` | the release jars on real dedicated servers, see below | non-zero if a jar fails |
 | `scripts/client-smoke.sh neoforge\|fabric` | the client smoke test under Xvfb, see below | non-zero if a check fails |
-| `scripts/validate-all.sh` | every layer above, with JEI, REI and EMI, and a summary table, see below | non-zero if a step fails |
+| `scripts/multiplayer.sh neoforge\|fabric [--latency MS] [--claims]` | two production clients on a dedicated server with latency, see below | non-zero if a check fails |
+| `scripts/validate-all.sh` | every layer above, with JEI and REI, and a summary table, see below | non-zero if a step fails |
 
 CI passes the build number with `-Pbuild_id=<n>` (default `SNAPSHOT`), which only changes the jar names
-`neoforge/build/libs/Capsule-neoforge-1.21.1-9.1.<n>.jar` and `fabric/build/libs/Capsule-fabric-1.21.1-9.1.<n>.jar`.
+`neoforge/build/libs/Capsule-neoforge-26.2-10.0.<n>.jar` and `fabric/build/libs/Capsule-fabric-26.2-10.0.<n>.jar`.
 Neither jar contains GameTest code: `unzip -l <jar> | grep -i gametest` prints nothing.
 
 ## Unit tests (JUnit 5)
@@ -60,12 +63,19 @@ Neither jar contains GameTest code: `unzip -l <jar> | grep -i gametest` prints n
 ## GameTests
 
 - Bodies: `common/src/gametest/java`, test structures in `common/src/gametest/resources`. They only use vanilla
-  classes (`GameTestHelper`, `@GameTest`), so the same tests run on both loaders.
-- Registration: `CapsuleGameTests.testFunctions` turns the `@GameTest` methods of the classes listed in
-  `CapsuleGameTests.TEST_CLASSES` into test functions named after the method (lowercase), using the templates of the
-  `capsule` namespace. Each loader has a `@GameTestGenerator` calling it: NeoForge `NeoForgeGameTests`, registered with
-  `RegisterGameTestsEvent`, adding `SecurityCraftTests`; Fabric `FabricGameTests`, the `fabric-gametest` entrypoint of
-  `fabric/src/gametest/resources/fabric.mod.json`, adding `GetOffMyLawnTests` when Get Off My Lawn is loaded.
+  classes (`GameTestHelper`) and Capsule's `@CapsuleGameTest`, so the same tests run on both loaders.
+- Registration: since Minecraft 1.21.5 a test is a function of the `test_function` registry and a `GameTestInstance`
+  of the datapack registry `test_instance`, and batches are test environments. `CapsuleGameTests.tests` turns the
+  `@CapsuleGameTest` methods of the classes listed in `CapsuleGameTests.TEST_CLASSES` into `CapsuleTest`s named after
+  the method (lowercase, `capsule:<method>`), using the templates of the `capsule` namespace; each batch is an
+  environment `capsule:<batch>` (`prefabPattern` is `capsule:prefab_pattern`), the tests without one are in
+  `capsule:default`. NeoForge: `NeoForgeGameTests`, a `@Mod` of `capsule_gametest`, registers the functions with
+  `RegisterEvent` and the environments and instances with `RegisterGameTestsEvent`, adding `SecurityCraftTests`.
+  Fabric: `FabricGameTestSetup` registers the functions, and the test mod mixin `RegistryDataLoaderMixin` the
+  environments and instances (Fabric API only registers annotated methods of `fabric-gametest` entrypoints), adding
+  `GetOffMyLawnTests` when Get Off My Lawn is loaded.
+- The totals include vanilla's `minecraft:always_pass`: 26.2 registers it in every world, and the GameTest server
+  runs every registered test.
 - `-Dcapsule.gametest.failOnPurpose=true` adds `FailureProofTests.failsOnPurpose`, which always fails: it shows that a
   runner reports failures. It is never registered otherwise.
 - `-PclaimBenchmark` (`-Dcapsule.gametest.claimBenchmark=true`) adds `ClaimProbeBenchmark.claimProbeCost`, which logs
@@ -77,20 +87,20 @@ Neither jar contains GameTest code: `unzip -l <jar> | grep -i gametest` prints n
 - The GameTest resources fill every modded `c:ingots/*` tag with a placeholder item (`data/c/tags/item/ingots`), so
   every addon capsule recipe loads and `everyCapsuleRecipeLoadsWithResolvedIngredients` checks it. The schematic
   fixtures are in `data/capsule/schematics`.
-- The GameTest server has no profile cache (real servers do, claim mods need it): `GameTestProfiles` gives it an
-  offline one before the server starts.
+- The GameTest server has a mock name to id cache (real servers have a cached one, and Open Parties and Claims only
+  reads the vanilla one): `GameTestProfiles` gives it an offline vanilla one before the server starts.
 - `TestProbe` stands for a claim mod without adapter: the GameTest mods answer the NeoForge placement event and Common
   Protection API with it, so the claim tests see what the generic probe asks.
 - Expected output, at the end of the console log:
   ```
-  [Server thread/INFO] [minecraft/GameTestServer]: All 112 required tests passed :)      (NeoForge)
-  [Server thread/INFO] (Minecraft) All 110 required tests passed :)                      (Fabric)
+  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 117 required tests passed :)   (NeoForge)
+  [Server thread/INFO] (Minecraft) All 115 required tests passed :)                                          (Fabric)
   ```
   On failure each test is reported with its position and message, then the summary:
   ```
-  [Server thread/ERROR] [minecraft/LogTestReporter]: blindthrowdeploysontheground failed at ...! Expected Block of Gold, got Air at ... (relative: 4,1,4) (t=61)
-  [Server thread/INFO] [minecraft/GameTestServer]: 1 required tests failed :(
-  [Server thread/INFO] [minecraft/GameTestServer]:    - blindthrowdeploysontheground
+  [Server thread/ERROR] [net.minecraft.gametest.framework.LogTestReporter/]: capsule:blueprintconsumesmaterials failed at 62268, -59, -8274054! both materials should be missing, got {} on tick 0
+  [Server thread/ERROR] [net.minecraft.gametest.framework.GameTestServer/]: 1 required tests failed :(
+  [Server thread/ERROR] [net.minecraft.gametest.framework.GameTestServer/]:    - capsule:blueprintconsumesmaterials: both materials should be missing, got {} on tick 0
   ```
   and the Gradle task fails. It also fails when the server ran no test, for example when a mod crashed at load (the
   NeoForge GameTest server then exits with status 0). The full logs are `<loader>/runs/gameTestServer/logs/latest.log`; on Fabric the failure
@@ -104,7 +114,7 @@ Neither jar contains GameTest code: `unzip -l <jar> | grep -i gametest` prints n
 - Use the vanilla API only, and add the class to `CapsuleGameTests.TEST_CLASSES`:
   ```java
   public class MyTests {
-      @GameTest(template = "empty")
+      @CapsuleGameTest(template = "empty")
       public static void somethingWorks(GameTestHelper helper) { ... helper.succeed(); }
   }
   ```
@@ -114,11 +124,13 @@ Neither jar contains GameTest code: `unzip -l <jar> | grep -i gametest` prints n
   `survivalPlayer`. Use `survivalPlayer` rather than `helper.makeMockServerPlayerInLevel()`: the mock player joins the
   player list without the mod network channels, so the first capsule payload broadcast near it throws on NeoForge.
   `survivalPlayer(helper, pos, messages)` collects the player's chat feedback; without a message list it is a plain
-  `ServerPlayer`, which some mods (Flan) tell apart from fake players by its class.
+  `ServerPlayer`, which some mods (Flan) tell apart from fake players by its class. It is set to survival: a new
+  player takes the default game mode of the server, creative on the GameTest server.
 - `LogCapture.open()` (try-with-resources) collects the warnings and errors logged meanwhile, for tests on log output
   (`deployedItemFramesHangOnTheirBlocks`, `missingPrefabTemplateIsReported`,
-  `prefabBlocksMissingFromBlueprintsAreReported`).
-- Tests changing global state go in their own batch (`reload` for `/reload`, `prefabPattern`, `claims` and
+  `prefabBlocksMissingFromBlueprintsAreReported`, `BundledConfigTests`).
+- Tests changing global state go in their own batch (`reload` for `/reload`, `prefabPattern` and `bundledConfig` for
+  `prefab_blueprint_recipe.json`, `claims` and
   `claimscale` for registered claim adapters, one per claim mod, `claimprobe` for a box wider than the test area,
   `claimtiers` for recipes replaced after a reload, `claimfailures` for failing adapters, which refuse every capture
   and deploy, `flandepth` for Flan's claim depth config), and must restore what they change (see `ConfigTests`).
@@ -126,11 +138,11 @@ Neither jar contains GameTest code: `unzip -l <jar> | grep -i gametest` prints n
 
 ### Mods on the GameTest runtime
 
-`gametestImplementation` dependencies of the neoforge project are loaded by its dev runs only: SecurityCraft 1.21.1
-(Modrinth maven, version id in `gradle.properties`) for `SecurityCraftTests`, NeoForge only. The dev runs of both loaders
-load one recipe viewer, JEI by default: `-PrecipeViewer=jei|rei|emi` picks JEI 19.57.0.451, REI 16.0.799 (with
-Architectury API and Cloth Config) or EMI 1.1.24 (versions in `gradle.properties`). The Fabric dev runs load Fabric API
-and Forge Config API Port.
+`gametestImplementation` dependencies of the neoforge project are loaded by its dev runs only: SecurityCraft
+v1.10.2.1 for 26.2 (Modrinth maven, version id in `gradle.properties`) for `SecurityCraftTests`, NeoForge only. The dev
+runs of both loaders load one recipe viewer, JEI by default: `-PrecipeViewer=jei|rei` picks JEI 30.48.0.244 or REI
+26.2.820 (with Architectury API 21.2.14 and Cloth Config; versions in `gradle.properties`). EMI has no 26.x build
+(`BACKLOG.md`). The Fabric dev runs load Fabric API and Forge Config API Port 26.2.1.
 
 ## Mod interaction tests
 
@@ -148,7 +160,7 @@ Mods from issues, checked with Capsule (results and versions in `docs/MANUAL_VAL
   ```
   ./gradlew :neoforge:runGameTestServer -PmodCompat
   ...
-  [Server thread/INFO] [minecraft/GameTestServer]: All 120 required tests passed :)
+  [Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 125 required tests passed :)
   ```
 - **Newest versions**: `-PmodCompatLatest` replaces the pinned version of every mod of `-PmodCompat` and `-Pincompat`
   with its newest Modrinth version for the loader and Minecraft version (`modrinth` of
@@ -157,9 +169,9 @@ Mods from issues, checked with Capsule (results and versions in `docs/MANUAL_VAL
   ```
   ./gradlew :neoforge:runGameTestServer -PmodCompat -Pincompat -PmodCompatLatest
   ...
-  sophisticated-storage: 1.21.1-1.6.2.2159 (f7c8aEld), pinned Hhf1IKFI
+  sophisticated-storage: 26.2-1.5.134.2246 (TSnq6KyX), pinned TSnq6KyX
   ...
-  [Server thread/INFO] [minecraft/GameTestServer]: All 114 required tests passed :)
+  [Server thread/INFO] [minecraft/GameTestServer]: All 126 required tests passed :)
   ```
 - **GameTests on the release jars** with mods: `EXTRA_MODS` of `scripts/prod-gametest.sh`, see
   [GameTests on the release jars](#gametests-on-the-release-jars). Get Off My Lawn (Fabric, #91) is tested there only.
@@ -176,10 +188,13 @@ Mods from issues, checked with Capsule (results and versions in `docs/MANUAL_VAL
   offline, with the release jar and the test mod jar of `./gradlew build`:
   ```
   ./gradlew build
-  MODPACK=forgeulously-optimized:mPRwXMh4 scripts/client-smoke.sh neoforge
+  MODPACK=<slug>[:<version id>] scripts/client-smoke.sh neoforge
   ```
-  Forgeulously Optimized 1.1.4 (49 mods, NeoForge 21.1.218, Connector 2.0.0-beta.12 with Fabric mods, Sodium, Iris) is
-  the pack `validate-all.sh --modpack` uses. The game directory is kept in `build/client-smoke/<run>/game`. The recipe
+  The packs are searched for the `minecraft_version` of `gradle.properties`. On 1.21.1, `validate-all.sh --modpack`
+  used Forgeulously Optimized 1.1.4 (49 mods, NeoForge 21.1.218, Connector 2.0.0-beta.12 with Fabric mods, Sodium,
+  Iris); it has no 26.x version. On 26.x it uses Optimized FPS, the most downloaded NeoForge pack of 26.2 and 26.3 on
+  Modrinth (18 mods: Sodium, Iris, Lithium, ModernFix, ImmediatelyFast, Entity Model/Texture Features…), with
+  `SHADER_PACK` MakeUp Ultra Fast: 4.3.0 on 26.2 (NeoForge 26.2.0.88, Iris 1.11.4, Sodium 0.9.2). The game directory is kept in `build/client-smoke/<run>/game`. The recipe
   viewer check is left to the pack: the report has a line for each viewer it brings. `EXTRA_MODS` also adds jars to the
   dev client of `scripts/client-smoke.sh`; a mod crashing at startup leaves the client on its crash screen until
   `TIMEOUT`.
@@ -193,23 +208,60 @@ or of Capsule shows as a failure, whether it fixes or breaks something:
 
 | Mod (version) | Reported problem | Test | Asserts |
 |---|---|---|---|
-| Corail Tombstone 9.5.6 | moving a player grave duplicates its items | `playerGravesAreNeverCaptured` | standard and overpowered capsules leave graves in place (`tombstone:graves` in `capsule:excluded`, `tombstone:player_graves` excluded by Capsule) |
-| Refined Storage 2.0.9 | machines lose their data when moved | `refinedStorageIsExcludedByDefault`, `diskDriveKeepsItsDiskWhenNotExcluded` | `refinedstorage:` of the default config leaves a disk drive and a controller in place; without it, the disk drive moves with its disk and its 16 diamonds |
-| Mekanism 10.7.19.85 | a moved Digital Miner cannot be broken and stops working | `digitalMinerIsNeverCaptured`, `mekanismBinMovesWithItsContent` | the miner and its bounding blocks stay in place (`c:relocation_not_supported`); a bin moves with its content |
-| Immersive Engineering 12.4.2-194 | wires disappear when deployed elsewhere | `wiredConnectorsAreNeverCaptured` | two LV connectors joined by a copper wire stay in place with the wire (`c:relocation_not_supported`) |
-| Super Factory Manager 4.34.0 | the manager crashes when moved | `managerMovesWithItsProgram` | the manager moves with its disk and program, no crash; the program moves nothing until the inventories are labelled again (labels hold positions), then works |
+| Corail Tombstone 9.9.4 (26.2) | moving a player grave duplicates its items | `playerGravesAreNeverCaptured` | standard and overpowered capsules leave graves in place (`tombstone:graves` in `capsule:excluded`, `tombstone:player_graves` excluded by Capsule) |
+| Refined Storage 2.0.9 (1.21.1 only) | machines lose their data when moved | `refinedStorageIsExcludedByDefault`, `diskDriveKeepsItsDiskWhenNotExcluded` | `refinedstorage:` of the default config leaves a disk drive and a controller in place; without it, the disk drive moves with its disk and its 16 diamonds |
+| Mekanism 10.7.19.85 (1.21.1 only) | a moved Digital Miner cannot be broken and stops working | `digitalMinerIsNeverCaptured`, `mekanismBinMovesWithItsContent` | the miner and its bounding blocks stay in place (`c:relocation_not_supported`); a bin moves with its content |
+| Immersive Engineering 12.4.2-194 (1.21.1 only) | wires disappear when deployed elsewhere | `wiredConnectorsAreNeverCaptured` | two LV connectors joined by a copper wire stay in place with the wire (`c:relocation_not_supported`) |
+| Super Factory Manager 4.34.0 (1.21.1 only) | the manager crashes when moved | `managerMovesWithItsProgram` | the manager moves with its disk and program, no crash; the program moves nothing until the inventories are labelled again (labels hold positions), then works |
 
-GregTech CEu Modern 7.0.2 (1.21.1) is not loaded: it does not start on a dedicated server ("Attempted to load class
+Refined Storage, Mekanism, Immersive Engineering and Super Factory Manager have no 26.2 build: their test classes are
+out of the 26.2 build (`neoforge/build.gradle`) and their rows above are the 1.21.1 results; on 26.2 `-Pincompat` loads
+Corail Tombstone only. GregTech CEu Modern 7.0.2 (1.21.1) is not loaded: it does not start on a dedicated server ("Attempted to load class
 net/minecraft/client/multiplayer/ClientLevel for invalid dist DEDICATED_SERVER" with LDLib 1.0.35.a, a missing LDLib class
 with 1.0.41). IndustrialCraft 2 and Blood Magic have no NeoForge 1.21.1 version on Modrinth.
 
 ```
 ./gradlew :neoforge:runGameTestServer -Pincompat
 ...
-[Server thread/INFO] [minecraft/GameTestServer]: All 119 required tests passed :)
+[Server thread/INFO] [net.minecraft.gametest.framework.GameTestServer/]: All 118 required tests passed :)
 ```
 
 `validate-all.sh --incompat` runs them in the dev runtime and on the NeoForge release jar (`EXTRA_MODS`).
+
+### Compatibility matrix (Minecraft 26.2)
+
+Each mod tested on 1.21.1 was tested again with its newest 26.2 build (Modrinth API and the mavens on 2026-11-28,
+pinned in `gradle.properties` and `validate-all.sh`); a mod without a 26.2 build is not tested. Since it worked on
+1.21.1, it is likely to work once it is published for 26.2, but nothing checks it. Result of
+`IRIS_PACKS=all validate-all.sh --iris --vulkan --modpack --incompat` on 2026-11-28 (table in
+[Everything at once](#everything-at-once)):
+
+| Mod | 26.2 build | Tested by | Result |
+|---|---|---|---|
+| JEI | 30.48.0.244 (beta), NeoForge + Fabric | client smoke, both loaders | pass |
+| REI (+ Architectury 21.2.14, Cloth Config 26.2.155) | 26.2.820 (26.2.821 is on REI's maven only) | client smoke, both loaders | pass |
+| EMI | none (checked 2026-11-28: Modrinth and maven.terraformersmc.com, newest 1.1.24+1.21.1) | — | not tested (no 26.x build; plugin out of the build) |
+| SecurityCraft | v1.10.2.1 (NeoForge) | NeoForge GameTests (`SecurityCraftTests`), dev and release jar | pass |
+| Waystones + Balm (+ Shogi) | 26.2.0.14 / 26.2.0.9 (26.2.0.8) | `-PmodCompat` NeoForge | pass |
+| Sophisticated Storage + Core | 26.2-1.5.134 / 26.2-1.5.41 | `-PmodCompat` NeoForge | pass |
+| WorldEdit | 7.4.5 | `-PmodCompat` NeoForge (writes the schematic fixtures) | pass |
+| Open Parties and Claims | 0.33.0 (beta), NeoForge + Fabric | `-PmodCompat` both loaders, Fabric release jar | pass |
+| Flan | 26.2-1.12.8, NeoForge + Fabric | `-PmodCompat` both loaders, Fabric release jar | pass |
+| Get Off My Lawn ReServed (+ Polymer 0.17.5+26.2) | 1.21.0+26.2 (Fabric) | Fabric release jar with the claim mods | pass |
+| Common Protection API | 2.0.0 | Fabric GameTests (`TestProbe`) | pass |
+| Forge Config API Port | 26.2.1 | every Fabric run | pass |
+| Corail Tombstone | 9.9.4 (NeoForge) | `-Pincompat` NeoForge, dev and release jar | pass |
+| Iris + Sodium (+ MakeUp Ultra Fast 9.6a) | 1.11.4 / 0.9.2, NeoForge + Fabric (Sodium 0.9.4-beta.1 refuses Iris below 1.11.5) | client smoke `--iris`, both loaders | pass (the NeoForge dev client runs without NeoForge's dev-only GL validation, which Iris' pipelines fail; see [Client smoke test](#client-smoke-test)) |
+| Shader packs with Iris: Complementary Reimagined r5.10, BSL 10.1.8, Photon 1.4 | — | client smoke `--iris` with `IRIS_PACKS=all`, both loaders | pass; the capture zone wireframe is faint with Complementary |
+| Vulkan backend of the game | — | client smoke `--vulkan`, both loaders | pass (NeoForge without its early loading screen, see [Shader packs and the Vulkan backend](#shader-packs-and-the-vulkan-backend)) |
+| Vitrail (+ Sodium 0.9.2, Complementary Reimagined r5.10) | 0.13.0-beta, NeoForge + Fabric | client smoke `--vulkan`, both loaders | pass; the full preview is drawn pale (`BACKLOG.md`) |
+| Optimized FPS (modpack: NeoForge 26.2.0.88, Iris 1.11.4, Sodium 0.9.2, Lithium, ModernFix, ImmediatelyFast…) + MakeUp Ultra Fast | 4.3.0 | client smoke `--modpack`, production NeoForge client | pass (no recipe viewer in the pack) |
+| Refined Storage | none (3.2.1 exists for 26.1.2) | — | not tested |
+| Mekanism | none | — | not tested |
+| Immersive Engineering | none | — | not tested |
+| Super Factory Manager | none (4.34.0 exists for 26.1.2) | — | not tested |
+| Integrated Dynamics, Ad Astra, Farmer's Delight (`--modded`) | Integrated Dynamics and Farmer's Delight Refabricated only | — | not tested (`--modded` SKIP) |
+| Forgeulously Optimized 1.1.4 (modpack of 1.21.1) | none for 26.x | — | replaced by Optimized FPS |
 
 ## Client smoke test
 
@@ -226,21 +278,35 @@ scripts/client-smoke.sh fabric
 - The script runs the task under `xvfb-run` (unless `DISPLAY` is set) with a `TIMEOUT` (seconds, default 1500), then
   copies the screenshots, `report.txt`, `console.log` and `client.log` to `build/client-smoke/<loader>/` (or `OUT`). In
   this container the client renders with Mesa llvmpipe; a run takes about two minutes once Gradle is warm.
-- `RECIPE_VIEWER=jei|rei|emi` (default `jei`) picks the recipe viewer of the dev client (`-PrecipeViewer`), on both
-  loaders. `GRADLE_ARGS` adds arguments to the Gradle call, for example `-I mirror.gradle` with an init script putting a
+- `RECIPE_VIEWER=jei|rei` (default `jei`) picks the recipe viewer of the dev client (`-PrecipeViewer`), on both
+  loaders. EMI has no build for Minecraft 26.x: its plugin and probe stay in the sources, out of the build. `GRADLE_ARGS` adds arguments to the Gradle call, for example `-I mirror.gradle` with an init script putting a
   Maven Central mirror first when Maven Central answers 429. `MODPACK` runs the production client instead, see
   [Mod interaction tests](#mod-interaction-tests).
-- `SHADER_PACK=<zip>` turns that shader pack on with Iris (`config/iris.properties`); `EXTRA_MODS` must bring Iris
-  and Sodium. `validate-all.sh --iris` uses MakeUp Ultra Fast with `TIMEOUT=3000` (llvmpipe is slow with shaders).
+- `SHADER_PACK=<zip>` turns that shader pack on with Iris (`config/iris.properties`) and Vitrail (`vitrail/pack.txt`);
+  `EXTRA_MODS` must bring Iris and Sodium (or Vitrail and Sodium). `validate-all.sh --iris` uses MakeUp Ultra Fast
+  with `TIMEOUT=3000` (llvmpipe is slow with shaders), and the other packs of `IRIS_PACKS` (see
+  [Shader packs and the Vulkan backend](#shader-packs-and-the-vulkan-backend)). On
+  NeoForge it also passes `-PdisableGlValidation` (`-Dneoforge.disableGlValidation=true`): NeoForge turns on vanilla's
+  GL draw validation in dev runs, and Iris 1.11.4's own pipelines fail it (an `ArrayIndexOutOfBoundsException` in
+  `GlCommandEncoder#validateDraw` while Iris draws the hand, as soon as the world loads). Production clients never run
+  it. Capsule assigns its preview pipelines to Iris programs (`IrisCompat`), otherwise Iris draws the preview without
+  the pack's programs and it is almost invisible.
+- `GRAPHICS_API=opengl|vulkan` (default `opengl`) sets the game's graphics API option (`preferredGraphicsBackend` in
+  `options.txt`, "Prefer Vulkan (Experimental)" in the video settings) and fails the run if the log does not say
+  `Using graphics backend Vulkan` (or `OpenGL`). Under Xvfb the Vulkan backend renders with Mesa's lavapipe (Ubuntu
+  package `mesa-vulkan-drivers`; without it the game falls back to OpenGL and the run fails).
 - `EXTRA_MODS` with the mods of the preview issues (`validate-all.sh --modded`): on NeoForge Integrated Dynamics,
   Cyclops Core, Common Capabilities, Integrated Tunnels, Ad Astra, Resourceful Lib, Common Storage Lib, Resourceful
   Config, Farmer's Delight, and Refined Storage 2.0.9, which Integrated Dynamics needs in the NeoForge dev client; on
   Fabric Ad Astra and its libraries and Farmer's Delight Refabricated 3.2.8 (3.3.x crashes the Fabric dev remapper).
-  The scenario places the blocks of each mod that is loaded (vanilla farmland and crops always).
+  The scenario places the blocks of each mod that is loaded (vanilla farmland and crops always). These are the 1.21.1
+  mods: Ad Astra and Farmer's Delight have no 26.2 build, so on 26.2 `--modded` is reported SKIP (`BACKLOG.md`).
+- The script writes `onboardAccessibility:false` to the run directory's `options.txt`: since 26.1 the client shows
+  the accessibility onboarding screen before the first world load otherwise.
 - Scenario, on ticks of the client: create a flat creative world (`saves/capsule-smoke`, recreated on each run), build a
   house on a capture base, throw an empty capsule to capture it (with the capture animation, then the fallback box of a
   capture the client did not see), give capsules of every state and color, open the survival inventory with tooltips,
-  the creative search and the recipe viewer, then fly to an empty area, preview, rotate, throw, deploy the captured
+  the creative search, the label screen of the linked capsule and the recipe viewer, then fly to an empty area, preview, rotate, throw, deploy the captured
   house, preview it over the deployed one, undeploy it with `captureAnimation` off, preview and deploy a blueprint of
   the castle wall prefab, preview the house in water, between glass panes and against terrain, and capture, preview
   and deploy the modded blocks.
@@ -250,7 +316,7 @@ scripts/client-smoke.sh fabric
   - every capsule slot of the inventory screenshots differs from the empty slot background;
   - the log has no warning of a `capsule.*` logger, no missing model, texture or blockstate of the `capsule` namespace
     and no exception thrown through capsule code (a log4j appender installed before the models load);
-  - the recipe viewer (JEI, REI or EMI, through `RecipeViewerProbe`, once it has loaded its plugins) lists crafting
+  - the recipe viewer (JEI or REI, through `RecipeViewerProbe`, once it has loaded its plugins) lists crafting
     recipes and information pages of capsules, a recipe for every capsule tier, and every recipe Capsule adds for the
     viewers (`RecipeViewerContent`: upgrades, clear, recovery, blueprints, prefab blueprints from the templates of
     `config/capsule/prefabs`, blueprint change); `SKIP recipe viewers` when none is installed;
@@ -267,7 +333,7 @@ scripts/client-smoke.sh fabric
   ...
   PASS JEI shows the capsule recipes: 9 crafting recipes for Empty Capsule, 14 capsule information pages
   PASS JEI shows a recipe for every capsule tier: 29 tiers, without recipe: []
-  PASS JEI shows the upgrade, clear, recovery, blueprint and prefab recipes: 249 recipes including 6 prefabs, without recipe: []
+  PASS JEI shows the upgrade, clear, recovery, blueprint and prefab recipes: 241 recipes including 6 prefabs, without recipe: []
   ...
   PASS no capsule warning, missing model/texture or exception in the log
   RESULT PASS
@@ -279,6 +345,34 @@ scripts/client-smoke.sh fabric
   work on the server thread). Inputs go through the real key mappings (`KeyMapping.click`), server state is set on the
   integrated server thread, and screenshots are the last rendered frame.
 
+### Shader packs and the Vulkan backend
+
+Players use shaders through Iris (with Sodium), on the OpenGL backend. Since 26.2 the game also has a Vulkan backend
+(experimental, off by default), where Iris does not draw; Vitrail (Fabric and NeoForge, beta) draws OptiFine format
+packs there. `validate-all.sh` covers:
+
+- `--iris`: Iris and Sodium with each pack of `IRIS_PACKS` (default `makeup`; `IRIS_PACKS=all` or a list of
+  `makeup complementary bsl photon`), the most downloaded packs with a 26.x version on Modrinth: MakeUp Ultra Fast 9.6a
+  (steps `<loader>-iris`), Complementary Reimagined r5.10, BSL 10.1.8 and Photon 1.4 (steps `<loader>-iris-<pack>`).
+  Packs are downloaded by sha1 (`SHADER_PACKS` of the script).
+- `--vulkan`: the client smoke on the Vulkan backend (`GRAPHICS_API=vulkan`, steps `<loader>-vulkan`), then with
+  Vitrail 0.13.0-beta and Complementary Reimagined (steps `<loader>-vitrail`).
+- `--modpack`: Optimized FPS (Iris, Sodium) with MakeUp Ultra Fast, in a production NeoForge client.
+
+On the Vulkan backend NeoForge 26.2's early loading screen cannot be used: it opens an OpenGL window, on which the
+game fails to make its Vulkan surface (a GLFW error, then the client waits on its error box). `client-smoke.sh` turns
+it off (`earlyWindowControl = false` in `config/fml.toml`) when `GRAPHICS_API=vulkan`; players of NeoForge 26.2 who
+prefer Vulkan have to do the same. Vitrail translates the pack's shaders while the game runs ("Compiling shaders… n/m"
+in the corner of the screenshots), so the first screenshots show the world before every program of the pack is ready.
+
+Not tested: Aetherium (another runner of shader packs on the Vulkan backend, on CurseForge only, not on Modrinth) and
+Vulcade (Fabric 26.2, post effects only, few downloads). Java Edition has no Vibrant Visuals; OptiFine has no 26.x
+version; Oculus stopped at 1.21.1.
+
+The checks are those of every client smoke run; the screenshots need a look after a change to the rendering (the
+preview, the boxes and the capture animation through the pack). With a shader pack, the log check also fails on an
+Iris `Missing program ... in override list` error: Iris then draws that pipeline without the pack.
+
 ### Showcase recordings
 
 `scripts/showcase.sh neoforge|fabric [scene,...]` plays staged scenes of the 9.1 features instead of the smoke scenario
@@ -287,6 +381,88 @@ each with ffmpeg (x11grab of the Xvfb display), plus PNG stills, for the illustr
 `modmenu` (Mod Menu in `EXTRA_MODS`, Fabric), `capture` (always played), `preview`, `deploy`, `loyalty`, `enchanting`,
 `claim` (Flan in `EXTRA_MODS`), `blueprint`, `lava`, `viewer`. Output in `build/showcase/<loader>/`: `.mkv` recordings,
 a GIF of each (`GIF_WIDTH`, `GIF_FPS`) and the PNGs. Needs ffmpeg.
+
+## Multiplayer test
+
+`scripts/multiplayer.sh` plays a scenario with two production clients on a real dedicated server, each through a link
+with latency, and checks what each client sees against the server:
+
+```
+./gradlew build
+scripts/multiplayer.sh neoforge                         # 100 ± 30 ms each way
+scripts/multiplayer.sh fabric --latency 300 --claims    # 300 ± 90 ms, then the claim scenario of each claim mod
+scripts/multiplayer.sh fabric --claims-only             # the claim scenario only
+```
+
+- Processes, all started from the release jar and the test mod jar of `./gradlew build`, as in
+  `scripts/prod-gametest.sh`:
+  - a dedicated server of the loader (`scripts/lib.sh`: official NeoForge installer or Fabric server launcher), offline
+    mode, flat world, creative, with `-Dcapsule.multiplayer.role=server`: `capsule.gametest.MultiplayerServer` (test
+    mod) answers the clients' requests on its ticks;
+  - one TCP proxy per client, `scripts/latency-proxy.py`, delaying each chunk of data `--latency` ms (default 100) plus
+    or minus `--jitter` (default 30 % of the delay) in each direction, without reordering (TCP), so a round trip
+    takes about twice the delay. `tc netem` needs privileges the container does not have; the proxy logs the delays it
+    applied (`INFO proxy` lines of the report);
+  - two production clients, `scripts/prod-client.py launch` (NeoForge) or `launch-fabric` (Fabric Loader's launcher
+    profile, vanilla libraries and assets, Fabric API and Forge Config API Port in `mods`), each under its own
+    `xvfb-run` at 854×480, playing offline as Alice (`-Dcapsule.multiplayer.role=A`) and Bob (`B`):
+    `capsule.clientsmoke.MultiplayerClient` (test mod) joins the server through its proxy and plays its part. Dev
+    clients would need two Gradle builds of the same project at once; production clients start in about 15 seconds
+    and need about 1.5 GB each.
+- The three processes talk through a directory (`MultiplayerBus`, `-Dcapsule.multiplayer.dir`), outside the game
+  connection so that the latency does not apply to the test's own messages: a client posts an event when it acts (with
+  the time, the same clock for all three) and requests to the server (set the scene, give items, claim, power a capture
+  base, report the blocks of a box, the state of a capsule...), which answers with an event. A client compares the
+  block states of a box with the server's answer (`MultiplayerServer.snapshot`: block id and properties, the client
+  only `triggered` property of capture bases left out) until they are the same, and times it.
+- Multiplayer scenario (A acts, B watches), each step a PASS/FAIL line or a TIME line of the report:
+  - capture: A holds an empty capsule near a capture base under a house: A sees the capture zone and the activated top
+    of the base, B does not (the zone is drawn for the local player's capsule only) and sees the capsule in A's hand;
+    A activates it (time until A's and B's clients show it activated), throws it: B sees the thrown capsule, the
+    capture animation (the undeploy notification goes to the players near the capture), then the house gone, as on the
+    server;
+  - deploy while moving: A activates the captured capsule (time until its full preview is drawn), flies forward with
+    it (the preview follows A), throws it on a tick where the preview drawn now and a ray from the position of the
+    previous tick point at different blocks: the capsule deploys where the preview was drawn (the server's deploy
+    position against the client's preview); B gets no preview data of A's capsule (no preview of other players'
+    capsules is drawn), sees the thrown capsule and the deployed blocks as on the server;
+  - recall: A throws a Loyalty capsule, which deploys and comes back to A's inventory, then undeploys it from the hand;
+    B sees the blocks, then sees them go with the undeploy animation;
+  - label: A opens the label screen with sneak + right click, types "Base 42" (one character per tick, each sent to the
+    server) and closes it with Enter; the server, A's capsule and the capsule B sees in A's hand get the label; A drops
+    the capsule and B sees the label on the dropped item.
+- Claim scenario (`--claims`), for each claim mod loaded (Open Parties and Claims and Flan; on Fabric also Get Off My
+  Lawn; the pins of `scripts/lib.sh`, `claim_mods`), on the server only, in its own chunk: A owns the claim (party,
+  trusted player or claim group through the mod's API, as `MultiplayerClaims` and `GetOffMyLawnClaim` do), B is a
+  stranger, then a member, then a stranger again. Bases are placed by the players with a right click, as in game:
+  - A places a capture base inside the claim; B throws an empty capsule at the house over it, from outside the claim:
+    the house and the armor stand in it stay (the capsule links to an empty template, see `docs/CLAIMS.md`);
+  - B places a base outside the claim and captures the house over it: allowed;
+  - B becomes a member, places a base inside the claim and captures the house over A's base: allowed;
+  - B places a base just outside the claim, whose deploy reaches one column into it; the server loads the three bases
+    with a capsule. B leaves the server: B's base inside the claim (B a member) deploys, then, B a stranger again, B's
+    base at the border is refused. B comes back, A leaves: A's base deploys (owner offline). The server reports for each
+    base whether its placer was offline, the other client checks the blocks against the server;
+  - each client checks its log, the server log is checked for errors mentioning capsule or a mixin, and the server must
+    run to the end and stop cleanly.
+  Open Parties and Claims keeps strangers from using most items in and next to a claim (`neighborChunksItemUse`): with
+  its default config a stranger cannot even activate a capsule there ("You are not allowed to use this item this close
+  to somebody else's claim"), so Capsule is never asked. The script adds `capsule:capsule` to its
+  `itemUseProtectionExceptionList`, as a server that wants capsules thrown near claims does, so that Capsule's own check
+  is the one tested.
+- Output: `build/multiplayer/<loader>-<MS>ms[-claims]/` (or `OUT`): `report.txt` (both clients' PASS, FAIL and TIME
+  lines, the server checks, the proxy delays), the screenshots `a-NN-*.png` and `b-NN-*.png`, the logs (`server.log`,
+  `client-a.log` and `client-a-game.log`, the same for B, `proxy-a.log`, `proxy-b.log`) and the shared directory `bus`.
+  Exit code 0 when every check passed. `TIMEOUT` (seconds, default 1500) bounds the clients.
+- Times are measured on client ticks (up to 50 ms late) from the time the other process recorded the action: they
+  include the latency, the server tick and, for thrown capsules, the flight. At 100 ms they are 0.15 to 0.6 s for what
+  takes one trip or a round trip (activation, preview, label), 1.2 to 1.6 s from a throw to the captured or deployed
+  blocks; at 300 ms 0.3 to 0.95 s and 1.5 to 2.1 s. Results in `docs/MANUAL_VALIDATION.md`.
+- Reruns play the same scenario (fixed positions and timings; only the jitter differs). The server is peaceful and
+  removes the mobs when the scenario starts: a slime of the flat world once stood where A deploys ("Can't deploy :
+  Slime in the way"). No other flaky step in the runs so far: a run takes about 2 minutes, 2.5 to 4.5 with `--claims` (each claim mod round makes the clients leave
+  and join again). A step waiting for the other client fails after 4 minutes, a step waiting for the server after 1;
+  the other client then stops at its next wait.
 
 ## Production jar smoke test
 
@@ -308,17 +484,17 @@ scripts/prod-smoke.sh neoforge/build/libs/Capsule-neoforge-*.jar fabric/build/li
   jar passes.
 - Expected output per jar, for example:
   ```
-  == fabric: Capsule-fabric-1.21.1-9.1.SNAPSHOT.jar in /tmp/smoke-fabric.QnmLgQ
-  [16:05:43] [Server thread/INFO]: Done (8.999s)! For help, type "help"
-  	- capsule 1.21.1-9.1.SNAPSHOT
-  	   \-- common-protection-api 1.0.0
-  	- fabric-api 0.116.17+1.21.1
-  	- forgeconfigapiport 21.1.6
-  [16:05:44] [Server thread/INFO]: /capsule giveEmpty [<size>]
-  OK: fabric server booted with Capsule-fabric-1.21.1-9.1.SNAPSHOT.jar and stopped cleanly
+  == fabric: Capsule-fabric-26.2-10.0.SNAPSHOT.jar in /tmp/smoke-fabric.iXn56m
+  [21:46:07] [Server thread/INFO]: Done (3.464s)! For help, type "help"
+  	- capsule 26.2-10.0.SNAPSHOT
+  	   \-- common-protection-api 2.0.0
+  	- fabric-api 0.161.0+26.2
+  	- forgeconfigapiport 26.2.1
+  [21:46:08] [Server thread/INFO]: /capsule giveEmpty [<size>]
+  OK: fabric server booted with Capsule-fabric-26.2-10.0.SNAPSHOT.jar and stopped cleanly
   ```
 - It also fails when capsule asks an update checker (`neoforge.mods.toml` declares no `updateJSONURL`).
-- `KEEP_SERVER=1` keeps the server directories for inspection. Needs Java 21, `curl` and `python3`, and network access.
+- `KEEP_SERVER=1` keeps the server directories for inspection. Needs Java 25 on `PATH`, `curl` and `python3`, and network access.
   Downloads (installers, Fabric API, Forge Config API Port, `EXTRA_MODS` of `validate-all.sh`) and the installed NeoForge
   server are cached in `CAPSULE_CACHE` (default `~/.cache/capsule-validation`), outside the repository
   (`scripts/lib.sh`).
@@ -333,42 +509,45 @@ release jar and its test mod jar (`<loader>/build/test-mod/<release jar name>-ga
 scripts/prod-gametest.sh neoforge/build/libs/Capsule-neoforge-*.jar fabric/build/libs/Capsule-fabric-*.jar
 ```
 
-- Servers are installed like in `prod-smoke.sh`, in a temporary directory. NeoForge runs with
-  `-Dneoforge.gameTestServer=true` and SecurityCraft (Modrinth), for `SecurityCraftTests`. NeoForge registers and ticks
-  GameTests outside production only, so the test mod does it itself on a production GameTest server
-  (`ProductionGameTests`). Fabric runs with `-Dfabric-api.gametest` and Fabric API's GameTest module, which its release
-  jar does not bundle (the version comes from the Fabric API pom); the test mod jar is remapped like the release jar.
+- Servers are installed like in `prod-smoke.sh`, in a temporary directory. NeoForge starts FML's GameTest server
+  entrypoint (`net.neoforged.fml.startup.GameTestServer` instead of `Server` in the installed `unix_args.txt`) with
+  `-Dcapsule.gametest.production=true`, and SecurityCraft (Modrinth), for `SecurityCraftTests`. NeoForge never enables
+  GameTests in production (`GameTestHooks#isGametestEnabled`, which gates `RegisterGameTestsEvent` and the GameTest
+  ticker), so the test mod mixin `GameTestHooksMixin` turns it on with that property. Fabric runs with
+  `-Dfabric-api.gametest` and Fabric API's GameTest module, which its release jar does not bundle (the version comes
+  from the Fabric API pom).
 - Expected output: the same summary as `runGameTestServer`, then `OK`:
   ```
-  == neoforge: Capsule-neoforge-1.21.1-9.1.SNAPSHOT.jar + Capsule-neoforge-1.21.1-9.1.SNAPSHOT-gametest.jar in /tmp/gametest-neoforge.dMMlJn
-  [11:06:18] [Server thread/INFO] [minecraft/GameTestServer]: All 112 required tests passed :)
-  OK: All 112 required tests passed on Capsule-neoforge-1.21.1-9.1.SNAPSHOT.jar
-  == fabric: Capsule-fabric-1.21.1-9.1.SNAPSHOT.jar + Capsule-fabric-1.21.1-9.1.SNAPSHOT-gametest.jar in /tmp/gametest-fabric.eYuJF4
-  [11:07:27] [Server thread/INFO]: All 110 required tests passed :)
-  OK: All 110 required tests passed on Capsule-fabric-1.21.1-9.1.SNAPSHOT.jar
+  == neoforge: Capsule-neoforge-26.2-10.0.SNAPSHOT.jar + Capsule-neoforge-26.2-10.0.SNAPSHOT-gametest.jar in /tmp/gametest-neoforge.ccheTQ
+  [20:10:16] [Server thread/INFO] [minecraft/GameTestServer]: All 117 required tests passed :)
+  OK: All 117 required tests passed on Capsule-neoforge-26.2-10.0.SNAPSHOT.jar
+  == fabric: Capsule-fabric-26.2-10.0.SNAPSHOT.jar + Capsule-fabric-26.2-10.0.SNAPSHOT-gametest.jar in /tmp/gametest-fabric.LHm14n
+  [20:10:41] [Server thread/INFO]: All 115 required tests passed :)
+  OK: All 115 required tests passed on Capsule-fabric-26.2-10.0.SNAPSHOT.jar
   ```
 - Exit code 0 when every jar passes. A failure prints the failed tests and keeps the server directory:
   ```
   FAIL_ON_PURPOSE=1 scripts/prod-gametest.sh neoforge/build/libs/Capsule-neoforge-*.jar
-  [11:07:56] [Server thread/INFO] [minecraft/GameTestServer]: 1 required tests failed :(
-  [11:07:56] [Server thread/INFO] [minecraft/GameTestServer]:    - failsonpurpose
-  [11:07:51] [Server thread/ERROR] [minecraft/LogTestReporter]: failsonpurpose failed at 10190940, -60, 14580310! failed on purpose (-Dcapsule.gametest.failOnPurpose=true)
-  FAIL: neoforge GameTests on the release jar (exit status 1), log: /tmp/gametest-neoforge.mqlxI2/console.log
+  [20:11:07] [Server thread/ERROR] [minecraft/GameTestServer]: 1 required tests failed :(
+  [20:11:07] [Server thread/ERROR] [minecraft/GameTestServer]:    - capsule:failsonpurpose: failed on purpose (-Dcapsule.gametest.failOnPurpose=true) on tick 0
+  [20:11:03] [Server thread/ERROR] [minecraft/LogTestReporter]: capsule:failsonpurpose failed at 629416, -59, -13486610! failed on purpose (-Dcapsule.gametest.failOnPurpose=true) on tick 0
+  FAIL: neoforge GameTests on the release jar (exit status 1), log: /tmp/gametest-neoforge.Mpd6LY/console.log
   ```
   `FAIL_ON_PURPOSE=1` registers `FailureProofTests` (`-Dcapsule.gametest.failOnPurpose=true`), never registered otherwise.
 - `TIMEOUT` (seconds, default 1200), `EXTRA_MODS` and `KEEP_SERVER` work as in `prod-smoke.sh`.
 - With the claim mods in `EXTRA_MODS`, their tests run against the release jar too. Get Off My Lawn is tested this way
-  only: it nests 10 libraries in its jar (Cardinal Components, Polymer, sgui, placeholder-api, rtree, Common Protection
-  API, …), which Fabric Loader loads on a real server but the Loom dev runs do not, so it cannot start in
-  `runGameTestServer`. The Fabric test mod compiles against it (`modCompileOnly`) and `FabricGameTests` registers
+  only: it nests 8 libraries in its jar (Cardinal Components, sgui, placeholder-api, rtree, Common Protection API, …) and
+  requires Polymer, which Fabric Loader loads on a real server but the Loom dev runs do not, so it cannot start in
+  `runGameTestServer`. The Fabric test mod compiles against it (`compileOnly`) and `FabricGameTests` registers
   `GetOffMyLawnTests` only when it is loaded, so the test mod never loads its classes otherwise. `validate-all.sh`
-  downloads Get Off My Lawn ReServed 1.13.1, Open Parties and Claims 0.32.7 and Flan 1.12.8 for Fabric (by sha1 from
-  Modrinth, into `CAPSULE_CACHE/modcompat/fabric`):
+  downloads Get Off My Lawn ReServed 1.21.0+26.2, Polymer 0.17.5+26.2, Open Parties and Claims 0.33.0 and Flan
+  26.2-1.12.8 for Fabric (by sha1 from Modrinth, into `CAPSULE_CACHE/modcompat/fabric`):
   ```
   EXTRA_MODS="$(ls ~/.cache/capsule-validation/modcompat/fabric/*.jar | tr '\n' ' ')" scripts/prod-gametest.sh fabric/build/libs/Capsule-fabric-*.jar
   ...
-  OK: All 115 required tests passed on Capsule-fabric-1.21.1-9.1.SNAPSHOT.jar
+  OK: All 120 required tests passed on Capsule-fabric-26.2-10.0.SNAPSHOT.jar
   ```
+  120: the 115 Fabric GameTests, 3 Flan, 1 Open Parties and Claims and 1 Get Off My Lawn test.
 
 ## Everything at once
 
@@ -377,54 +556,78 @@ scripts/prod-gametest.sh neoforge/build/libs/Capsule-neoforge-*.jar fabric/build
 ```
 scripts/validate-all.sh            # build, unit tests, GameTests, mod-compat GameTests, release-jar GameTests (Fabric
                                    # also with the claim mods) and their failure proof, prod smoke,
-                                   # client smoke × {NeoForge, Fabric} × {JEI, REI, EMI}
-scripts/validate-all.sh --iris     # + client smoke with Iris, Sodium and MakeUp Ultra Fast on both loaders
-scripts/validate-all.sh --modded   # + client smoke with the mods of #81, #94, #117 and #76 on both loaders
-scripts/validate-all.sh --modpack  # + client smoke in a production NeoForge client with a Connector modpack
+                                   # client smoke × {NeoForge, Fabric} × {JEI, REI}
+scripts/validate-all.sh --iris     # + client smoke with Iris, Sodium and MakeUp Ultra Fast (IRIS_PACKS: more packs)
+scripts/validate-all.sh --vulkan   # + client smoke on the Vulkan backend, then with Vitrail and Complementary Reimagined
+scripts/validate-all.sh --modded   # + client smoke with the mods of #81, #94, #117 and #76 (SKIP on 26.2)
+scripts/validate-all.sh --modpack  # + client smoke in a production NeoForge client with Optimized FPS (or MODPACK)
 scripts/validate-all.sh --incompat # + GameTests with the mods of the known incompatibilities, dev runtime and release jar
+scripts/validate-all.sh --multiplayer # + the multiplayer test with the claim mods on both loaders, at 100 and 300 ms
 scripts/validate-all.sh --all      # everything
 ```
 
-- It works from a clean clone with Java 21, `python3`, `curl`, `xvfb-run`, `flock` and network access. Gradle
-  downloads its own Java 25 if the machine has none. Everything downloaded outside Gradle (servers, installers, mods of
-  the variants, the modpack, the shader pack, by sha1 from Modrinth) is cached in `CAPSULE_CACHE` (default
+- It works from a clean clone with Java 25 on `PATH` (checked first: the release jars run on real servers with it),
+  `python3`, `curl`, `xvfb-run`, `flock`, Mesa's lavapipe for `--vulkan` (`mesa-vulkan-drivers`) and network access. Everything downloaded outside Gradle (servers, installers, mods of
+  the variants, the modpack, the shader packs, by sha1 from Modrinth) is cached in `CAPSULE_CACHE` (default
   `~/.cache/capsule-validation`). `GRADLE_ARGS` is added to every Gradle call, `MODPACK` overrides the pack.
   `MODCOMPAT_LATEST=1` runs the mod-compat and incompatibility steps with the newest Modrinth versions of their mods
-  (`-PmodCompatLatest` for Gradle, the newest files for the release jar runs).
+  (`-PmodCompatLatest` for Gradle, the newest files for the release jar runs). `MULTIPLAYER_LATENCIES` (default
+  "100 300") lists the one-way delays of the `--multiplayer` runs; their reports are in `build/multiplayer/<step>/`.
 - Every step takes the lock `/tmp/capsule-heavy.lock` (as `flock /tmp/capsule-heavy.lock <command>` does), so it
   waits for any other Minecraft run of the machine and lets others run between its steps.
 - Logs: `build/validate-all/<step>.log` and `summary.txt`; each client smoke run keeps its screenshots, report and logs
   in `build/client-smoke/<step>/`. Exit code 0 when every step passes.
 - Do not run `./gradlew --stop` while another run uses Gradle on the machine: it kills that run's daemon too.
-- A full run (`--all`) takes about 22 to 25 minutes once Gradle is warm. Its summary, without the log column:
+- On 26.2, `IRIS_PACKS=all validate-all.sh --iris --vulkan --modpack --incompat` (the variants that have 26.2 builds)
+  takes about 55 minutes once Gradle is warm. Its summary on 2026-11-28, without the log column (`--modded` would add
+  SKIP rows); `neoforge-vulkan` was run again alone after the early loading screen was turned off for it (it hung on
+  GLFW's error box before):
   ```
   RESULT STEP                                         TIME  DETAIL
-  PASS   build: jars and loader import check         0m17s  BUILD SUCCESSFUL
-  PASS   unit tests (both loaders)                   0m20s  BUILD SUCCESSFUL
-  PASS   GameTests NeoForge                          0m34s  All 112 required tests passed
-  PASS   GameTests Fabric                            0m31s  All 110 required tests passed
-  PASS   mod-compat GameTests NeoForge               0m41s  All 120 required tests passed
-  PASS   mod-compat GameTests Fabric                 0m31s  All 114 required tests passed
-  PASS   GameTests on the NeoForge release jar       0m25s  OK: All 112 required tests passed on Capsule-neoforge-1.21.1-9.1.SNAPSHOT.jar
-  PASS   GameTests on the Fabric release jar         0m27s  OK: All 110 required tests passed on Capsule-fabric-1.21.1-9.1.SNAPSHOT.jar
-  PASS   Fabric release jar with the claim mods      0m28s  OK: All 115 required tests passed on Capsule-fabric-1.21.1-9.1.SNAPSHOT.jar
-  PASS   NeoForge release jar: failure reported      0m24s  OK: the failing test was reported (exit status 1)
-  PASS   Fabric release jar: failure reported        0m28s  OK: the failing test was reported (exit status 1)
-  PASS   release jars on dedicated servers           1m00s  OK: fabric server booted with Capsule-fabric-1.21.1-9.1.SNAPSHOT.jar and stopped
-  PASS   client smoke neoforge-jei                   1m24s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke neoforge-rei                   1m25s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke neoforge-emi                   1m23s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-jei                     1m22s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-rei                     1m21s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-emi                     1m22s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke neoforge-iris                  1m32s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-iris                    1m37s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke neoforge-modded                1m37s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke fabric-modded                  1m39s  46 checks passed, 0 failed, 0 skipped
-  PASS   client smoke neoforge-modpack               1m22s  42 checks passed, 0 failed, 1 skipped
+  PASS   build: jars and loader import check         0m11s  BUILD SUCCESSFUL
+  PASS   unit tests (both loaders)                   0m11s  BUILD SUCCESSFUL
+  PASS   GameTests NeoForge                          0m41s  All 116 required tests passed
+  PASS   GameTests Fabric                            0m35s  All 114 required tests passed
+  PASS   mod-compat GameTests NeoForge               0m47s  All 124 required tests passed
+  PASS   mod-compat GameTests Fabric                 0m34s  All 118 required tests passed
+  PASS   GameTests on the NeoForge release jar       0m44s  OK: All 116 required tests passed on Capsule-neoforge-26.2-10.0.SNAPSHOT.jar
+  PASS   GameTests on the Fabric release jar         0m28s  OK: All 114 required tests passed on Capsule-fabric-26.2-10.0.SNAPSHOT.jar
+  PASS   Fabric release jar with the claim mods      0m28s  OK: All 119 required tests passed on Capsule-fabric-26.2-10.0.SNAPSHOT.jar
+  PASS   NeoForge release jar: failure reported      0m27s  OK: the failing test was reported (exit status 1)
+  PASS   Fabric release jar: failure reported        0m29s  OK: the failing test was reported (exit status 1)
+  PASS   release jars on dedicated servers           0m43s  OK: fabric server booted with Capsule-fabric-26.2-10.0.SNAPSHOT.jar and stopped
+  PASS   client smoke neoforge-jei                   1m30s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-rei                   1m32s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-jei                     1m26s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-rei                     1m25s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-iris                  1m42s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-iris                    1m28s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-iris-complementary    2m23s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-iris-complementary      1m58s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-iris-bsl              1m53s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-iris-bsl                1m36s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-iris-photon           1m35s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-iris-photon             1m29s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-vulkan                1m35s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-vulkan                  1m34s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke neoforge-vitrail               2m20s  47 checks passed, 0 failed, 0 skipped
+  PASS   client smoke fabric-vitrail                 1m45s  47 checks passed, 0 failed, 0 skipped
+  PASS   incompatibility GameTests NeoForge          0m43s  All 117 required tests passed
+  PASS   NeoForge release jar, incompatible mods     0m30s  OK: All 117 required tests passed on Capsule-neoforge-26.2-10.0.SNAPSHOT.jar
+  PASS   client smoke neoforge-modpack               1m37s  43 checks passed, 0 failed, 1 skipped
   ```
+- `--multiplayer` adds four steps, about 14 minutes (2026-11-29, with one more GameTest on each loader than above,
+  `claimsKeepTheirEntities`):
+  ```
+  PASS   multiplayer neoforge, 100 ms, claim mods    2m38s  42 checks passed, 0 failed
+  PASS   multiplayer fabric, 100 ms, claim mods      3m25s  56 checks passed, 0 failed
+  PASS   multiplayer neoforge, 300 ms, claim mods    3m18s  42 checks passed, 0 failed
+  PASS   multiplayer fabric, 300 ms, claim mods      4m20s  56 checks passed, 0 failed
+  ```
+- On 1.21.1, `--all` (with EMI, the modded blocks, the modpack and the four other incompatible mods) passed every step;
+  see this file on branch `1.21.1`.
 
 ## Not covered
 
-See `docs/MANUAL_VALIDATION.md`: multiplayer with latency, sounds and controls, modpacks beyond the one tested, and the
+See `docs/MANUAL_VALIDATION.md`: the feel of latency, sounds and controls, modpacks beyond the one tested, and the
 TEST.md items marked manual.

@@ -4,12 +4,11 @@ import capsule.helpers.Blueprint;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -125,7 +124,7 @@ public class BlueprintCostOracleTests {
         return scenarios;
     }
 
-    @GameTest(template = "empty17", timeoutTicks = 400)
+    @CapsuleGameTest(template = "empty17", timeoutTicks = 400)
     public static void blocksCostTheItemsTheirPlacementUses(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos target = helper.absolutePos(TARGET);
@@ -195,7 +194,7 @@ public class BlueprintCostOracleTests {
                         Map<BlockPos, BlockState> before = prepare(level, target, Map.of(BlockPos.ZERO.below(), Blocks.GRASS_BLOCK.defaultBlockState(), BlockPos.ZERO, base));
                         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
                         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(target).add(0, 0.5, 0), Direction.UP, target, false);
-                        ItemInteractionResult result = level.getBlockState(target).useItemOn(player.getMainHandItem(), level, player, InteractionHand.MAIN_HAND, hit);
+                        InteractionResult result = level.getBlockState(target).useItemOn(player.getMainHandItem(), level, player, InteractionHand.MAIN_HAND, hit);
                         if (!result.consumesAction()) continue;
                         int used = player.getMainHandItem().is(item) ? 1 - player.getMainHandItem().getCount() : 1;
                         Map<Item, Integer> expected = new HashMap<>(cost(level, target, base));
@@ -314,7 +313,7 @@ public class BlueprintCostOracleTests {
      * The blocks the oracle cannot reach with block items: full cauldrons are filled with a bucket, grown two-block
      * plants are paid by their lower half.
      */
-    @GameTest(template = "empty")
+    @CapsuleGameTest(template = "empty")
     public static void filledAndGrownBlocksCostWhatMakesThem(GameTestHelper helper) {
         assertCost(helper, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3), List.of(new ItemStack(Items.CAULDRON), new ItemStack(Items.WATER_BUCKET)));
         assertCost(helper, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 1), List.of(new ItemStack(Items.CAULDRON)));

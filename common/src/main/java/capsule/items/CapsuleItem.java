@@ -15,20 +15,19 @@ import capsule.network.CapsuleThrowQueryToServer;
 import capsule.platform.ItemSource;
 import capsule.platform.Services;
 import net.minecraft.ChatFormatting;
-import net.minecraft.MethodsReturnNonnullByDefault;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.TagKey;
@@ -36,8 +35,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.StringUtil;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -46,6 +45,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.Level;
@@ -66,6 +66,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static capsule.items.CapsuleItem.CapsuleState.BLUEPRINT;
 import static capsule.items.CapsuleItem.CapsuleState.EMPTY;
@@ -143,17 +144,20 @@ public class CapsuleItem extends Item {
      * int yOffset                                                // -3 would trying to deploy the content 3 blocks under the aimed position
      * arr ench:[0:{lvl:1s,id:101s}]
      */
-    public CapsuleItem() {
-        super((new Item.Properties())
+    public CapsuleItem(Item.Properties properties) {
+        super(properties
                 .stacksTo(1)
                 .durability(0)
-                .fireResistant());
+                .fireResistant()
+                .enchantable(5)
+                // the dye color is the capsule base color, shown by the item itself
+                .component(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT.withHidden(DataComponents.DYED_COLOR, true)));
         DispenserBlock.registerBehavior(this, new DispenseCapsuleBehavior());
     }
 
 
     public static boolean isOneUse(ItemStack stack) {
-        return !stack.isEmpty() && NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("oneUse") && NBTHelper.getOrCreateTag(stack).getBoolean("oneUse");
+        return !stack.isEmpty() && NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("oneUse") && NBTHelper.getOrCreateTag(stack).getBooleanOr("oneUse", false);
     }
 
     public static void setOneUse(ItemStack capsule) {
@@ -170,7 +174,7 @@ public class CapsuleItem extends Item {
     }
 
     public static boolean isReward(ItemStack stack) {
-        return !stack.isEmpty() && (NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("isReward") && NBTHelper.getOrCreateTag(stack).getBoolean("isReward") && isOneUse(stack));
+        return !stack.isEmpty() && (NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("isReward") && NBTHelper.getOrCreateTag(stack).getBooleanOr("isReward", false) && isOneUse(stack));
     }
 
     public static void setIsReward(ItemStack capsule) {
@@ -196,9 +200,9 @@ public class CapsuleItem extends Item {
 
         if (!hasStructureLink(stack) && !CapsuleItem.hasState(stack, CapsuleState.LINKED)) {
             return Component.translatable("items.capsule.content_empty");
-        } else if (NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("label") && !NBTHelper.getOrCreateTag(stack).getString("label").isEmpty()) {
+        } else if (NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("label") && !NBTHelper.getOrCreateTag(stack).getStringOr("label", "").isEmpty()) {
             return Component.literal("«")
-                    .append(Component.literal(NBTHelper.getOrCreateTag(stack).getString("label")).withStyle(ChatFormatting.ITALIC))
+                    .append(Component.literal(NBTHelper.getOrCreateTag(stack).getStringOr("label", "")).withStyle(ChatFormatting.ITALIC))
                     .append("»");
         }
         return Component.translatable("items.capsule.content_unlabeled");
@@ -214,7 +218,7 @@ public class CapsuleItem extends Item {
     public static int getSize(ItemStack capsule) {
         int size = 1;
         if (!capsule.isEmpty() && NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("size")) {
-            size = NBTHelper.getOrCreateTag(capsule).getInt("size");
+            size = NBTHelper.getOrCreateTag(capsule).getIntOr("size", 0);
         }
         if (size > CAPSULE_MAX_CAPTURE_SIZE) {
             size = CAPSULE_MAX_CAPTURE_SIZE;
@@ -247,7 +251,7 @@ public class CapsuleItem extends Item {
     public static int getYOffset(ItemStack capsule) {
         int yOffset = 0;
         if (!capsule.isEmpty() && NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("yOffset")) {
-            yOffset = NBTHelper.getOrCreateTag(capsule).getInt("yOffset");
+            yOffset = NBTHelper.getOrCreateTag(capsule).getIntOr("yOffset", 0);
         }
         return yOffset;
     }
@@ -259,7 +263,7 @@ public class CapsuleItem extends Item {
     public static String getStructureName(ItemStack capsule) {
         String name = null;
         if (capsule != null && NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("structureName")) {
-            name = NBTHelper.getOrCreateTag(capsule).getString("structureName");
+            name = NBTHelper.getOrCreateTag(capsule).getStringOr("structureName", "");
         }
         return name;
     }
@@ -271,7 +275,7 @@ public class CapsuleItem extends Item {
     public static String getAuthor(ItemStack capsule) {
         String name = null;
         if (capsule != null && NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("author")) {
-            name = NBTHelper.getOrCreateTag(capsule).getString("author");
+            name = NBTHelper.getOrCreateTag(capsule).getStringOr("author", "");
         }
         return name;
     }
@@ -292,7 +296,7 @@ public class CapsuleItem extends Item {
     public static int getMaterialColor(ItemStack capsule) {
         int color = 0;
         if (capsule != null && NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("color")) {
-            color = NBTHelper.getOrCreateTag(capsule).getInt("color");
+            color = NBTHelper.getOrCreateTag(capsule).getIntOr("color", 0);
         }
         return color;
     }
@@ -304,7 +308,7 @@ public class CapsuleItem extends Item {
     public static int getUpgradeLevel(ItemStack stack) {
         int upgradeLevel = 0;
         if (NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("upgraded")) {
-            upgradeLevel = NBTHelper.getOrCreateTag(stack).getInt("upgraded");
+            upgradeLevel = NBTHelper.getOrCreateTag(stack).getIntOr("upgraded", 0);
         }
         return upgradeLevel;
     }
@@ -316,8 +320,8 @@ public class CapsuleItem extends Item {
     public static ResourceKey<Level> getDimension(ItemStack capsule) {
         ResourceKey<Level> dim = null;
         if (capsule != null && NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("spawnPosition")) {
-            dim = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(
-                    NBTHelper.getOrCreateTag(capsule).getCompound("spawnPosition").getString("dim")
+            dim = ResourceKey.create(Registries.DIMENSION, Identifier.parse(
+                    NBTHelper.getOrCreateTag(capsule).getCompoundOrEmpty("spawnPosition").getStringOr("dim", "")
             ));
         }
         return dim;
@@ -328,7 +332,7 @@ public class CapsuleItem extends Item {
     }
 
     public static boolean isOverpowered(ItemStack stack) {
-        return NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("overpowered") && NBTHelper.getOrCreateTag(stack).getByte("overpowered") == (byte) 1;
+        return NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("overpowered") && NBTHelper.getOrCreateTag(stack).getByteOr("overpowered", (byte) 0) == (byte) 1;
     }
 
     private static boolean isActivated(ItemStack capsule) {
@@ -341,7 +345,7 @@ public class CapsuleItem extends Item {
     }
 
     public static boolean canRotate(ItemStack capsule) {
-        return isBlueprint(capsule) || !CapsuleItem.hasState(capsule, CapsuleState.DEPLOYED) && NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("canRotate") && NBTHelper.getOrCreateTag(capsule).getBoolean("canRotate");
+        return isBlueprint(capsule) || !CapsuleItem.hasState(capsule, CapsuleState.DEPLOYED) && NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("canRotate") && NBTHelper.getOrCreateTag(capsule).getBooleanOr("canRotate", false);
     }
 
     public static void revertStateFromActivated(ItemStack capsule) {
@@ -361,17 +365,16 @@ public class CapsuleItem extends Item {
 
     public static CapsuleState getState(ItemStack stack) {
         if (!NBTHelper.hasTag(stack)) return CapsuleState.valueOf(0);
-        if (NBTHelper.getOrCreateTag(stack).contains("state")) return CapsuleState.valueOf(NBTHelper.getOrCreateTag(stack).getInt("state"));
+        if (NBTHelper.getOrCreateTag(stack).contains("state")) return CapsuleState.valueOf(NBTHelper.getOrCreateTag(stack).getIntOr("state", 0));
         // compatibility fallback
-        return CapsuleState.valueOf(NBTHelper.getOrCreateTag(stack).getInt("Damage"));
+        return CapsuleState.valueOf(NBTHelper.getOrCreateTag(stack).getIntOr("Damage", 0));
     }
 
     public static boolean hasState(ItemStack stack, CapsuleState state) {
-        return NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).getInt("state") == state.getValue();
+        return NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).getIntOr("state", 0) == state.getValue();
     }
 
     @Override
-    @MethodsReturnNonnullByDefault
     public Component getName(ItemStack stack) {
         MutableComponent name = Component.translatable("items.capsule.name");
 
@@ -419,14 +422,13 @@ public class CapsuleItem extends Item {
         return output;
     }
 
-    @Override
-    public int getEnchantmentValue() {
-        return 5;
-    }
-
-    @Override
-    public boolean isEnchantable(ItemStack stack) {
-        return !CapsuleItem.hasState(stack, CapsuleState.ONE_USE);
+    /**
+     * Enchanting tables offer nothing for one-use capsules, as Item#isEnchantable(ItemStack) did before Minecraft
+     * 1.21.2 (the anvil still applies books). Minecraft no longer asks the item: NeoForge applies it through
+     * EnchantmentLevelSetEvent, Fabric from a mixin on ItemStack#isEnchantable.
+     */
+    public static boolean refusesEnchantingTable(ItemStack stack) {
+        return stack.getItem() instanceof CapsuleItem && CapsuleItem.hasState(stack, CapsuleState.ONE_USE);
     }
 
     /**
@@ -450,19 +452,19 @@ public class CapsuleItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack capsule, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flagIn) {
+    public void appendHoverText(ItemStack capsule, Item.TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flagIn) {
 
         String author = getAuthor(capsule);
         if (author != null) {
-            tooltip.add(Component.literal(ChatFormatting.DARK_AQUA + "" + ChatFormatting.ITALIC + I18n.get("capsule.tooltip.author") + " " + author + ChatFormatting.RESET));
+            tooltip.accept(Component.literal(ChatFormatting.DARK_AQUA + "" + ChatFormatting.ITALIC + I18n.get("capsule.tooltip.author") + " " + author + ChatFormatting.RESET));
         }
 
         if (CapsuleItem.hasState(capsule, CapsuleState.ONE_USE)) {
-            tooltip.add(Component.literal(I18n.get("capsule.tooltip.one_use").trim()));
+            tooltip.accept(Component.literal(I18n.get("capsule.tooltip.one_use").trim()));
         }
 
         if (isOverpowered(capsule)) {
-            tooltip.add(Component.literal(ChatFormatting.DARK_PURPLE + I18n.get("capsule.tooltip.overpowered") + ChatFormatting.RESET));
+            tooltip.accept(Component.literal(ChatFormatting.DARK_PURPLE + I18n.get("capsule.tooltip.overpowered") + ChatFormatting.RESET));
         }
 
         int size = getSize(capsule);
@@ -474,7 +476,7 @@ public class CapsuleItem extends Item {
         if (isInstantAndUndeployed(capsule) || isBlueprint(capsule)) {
             sizeTxt += " (" + I18n.get("capsule.tooltip.instant").trim() + ")";
         }
-        tooltip.add(Component.literal(I18n.get("capsule.tooltip.size") + ": " + sizeTxt));
+        tooltip.accept(Component.literal(I18n.get("capsule.tooltip.size") + ": " + sizeTxt));
 
 
         if (isBlueprint(capsule)) {
@@ -493,22 +495,22 @@ public class CapsuleItem extends Item {
             }
         }
         if (flagIn == TooltipFlag.Default.ADVANCED) {
-            tooltip.add(Component.literal(ChatFormatting.GOLD + "structureName: " + getStructureName(capsule)));
-            tooltip.add(Component.literal(ChatFormatting.GOLD + "oneUse: " + isOneUse(capsule)));
-            tooltip.add(Component.literal(ChatFormatting.GOLD + "isReward: " + isReward(capsule)));
+            tooltip.accept(Component.literal(ChatFormatting.GOLD + "structureName: " + getStructureName(capsule)));
+            tooltip.accept(Component.literal(ChatFormatting.GOLD + "oneUse: " + isOneUse(capsule)));
+            tooltip.accept(Component.literal(ChatFormatting.GOLD + "isReward: " + isReward(capsule)));
             if (isBlueprint(capsule)) {
-                tooltip.add(Component.literal(ChatFormatting.GOLD + "sourceInventory: " + getSourceInventoryLocation(capsule) + " in dimension " + getSourceInventoryDimension(capsule)));
+                tooltip.accept(Component.literal(ChatFormatting.GOLD + "sourceInventory: " + getSourceInventoryLocation(capsule) + " in dimension " + getSourceInventoryDimension(capsule)));
             }
-            tooltip.add(Component.literal(ChatFormatting.GOLD + "color (material): " + Integer.toHexString(getMaterialColor(capsule))));
+            tooltip.accept(Component.literal(ChatFormatting.GOLD + "color (material): " + Integer.toHexString(getMaterialColor(capsule))));
             StructurePlaceSettings p = getPlacement(capsule);
-            tooltip.add(Component.literal(ChatFormatting.GOLD + "Symmetry: " + Capsule.getMirrorLabel(p)));
-            tooltip.add(Component.literal(ChatFormatting.GOLD + "Rotation: " + Capsule.getRotationLabel(p)));
+            tooltip.accept(Component.literal(ChatFormatting.GOLD + "Symmetry: " + Capsule.getMirrorLabel(p)));
+            tooltip.accept(Component.literal(ChatFormatting.GOLD + "Rotation: " + Capsule.getRotationLabel(p)));
         }
     }
 
-    public void tooltipAddMultiline(List<Component> tooltip, String key, ChatFormatting formatting) {
+    public void tooltipAddMultiline(Consumer<Component> tooltip, String key, ChatFormatting formatting) {
         for (String s : I18n.get(key).trim().split("\\\n")) {
-            tooltip.add(Component.literal(formatting == null ? s : formatting + s));
+            tooltip.accept(Component.literal(formatting == null ? s : formatting + s));
         }
     }
 
@@ -517,7 +519,7 @@ public class CapsuleItem extends Item {
      */
     public static void onLeftClickEmpty(Player player) {
         ItemStack stack = player.getMainHandItem();
-        if (player.level().isClientSide && stack.getItem() instanceof CapsuleItem && (CapsuleItem.isBlueprint(stack) || CapsuleItem.canRotate(stack) && !CapsuleItem.hasState(stack, EMPTY))) {
+        if (player.level().isClientSide() && stack.getItem() instanceof CapsuleItem && (CapsuleItem.isBlueprint(stack) || CapsuleItem.canRotate(stack) && !CapsuleItem.hasState(stack, EMPTY))) {
             Services.NETWORK.sendToServer(new CapsuleLeftClickQueryToServer());
             askPreviewIfNeeded(stack);
         }
@@ -531,7 +533,7 @@ public class CapsuleItem extends Item {
     public static boolean onLeftClickBlock(Player player, Level level) {
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof CapsuleItem)) return false;
-        if (level.isClientSide) {
+        if (level.isClientSide()) {
             if (CapsuleItem.canRotate(stack)) {
                 if (lastRotationTime + 60 < Util.getMillis()) {
                     lastRotationTime = Util.getMillis();
@@ -599,29 +601,29 @@ public class CapsuleItem extends Item {
      * Activate or power throw on right click.
      */
     @Override
-    public InteractionResultHolder<ItemStack> use(Level worldIn, Player playerIn, InteractionHand handIn) {
+    public InteractionResult use(Level worldIn, Player playerIn, InteractionHand handIn) {
         ItemStack capsule = playerIn.getItemInHand(handIn);
 
         if (handIn == InteractionHand.OFF_HAND) {
-            return new InteractionResultHolder<>(InteractionResult.FAIL, capsule);
+            return InteractionResult.FAIL;
         }
 
         if (playerIn.isShiftKeyDown() && (CapsuleItem.hasState(capsule, CapsuleState.LINKED) || CapsuleItem.hasState(capsule, CapsuleState.DEPLOYED) || CapsuleItem.hasState(capsule, CapsuleState.ONE_USE) || CapsuleItem.hasState(capsule, BLUEPRINT))) {
             CapsuleMod.openGuiScreenCommon.accept(playerIn);
 
-        } else if (!worldIn.isClientSide) {
+        } else if (!worldIn.isClientSide()) {
             // a capsule is activated on right click, except instant that are deployed immediatly
             if (!isInstantAndUndeployed(capsule) && canUndeploy(capsule, worldIn)) {
                 activateCapsule(capsule, (ServerLevel) worldIn, playerIn);
             }
-        } else if (worldIn.isClientSide) {
+        } else if (worldIn.isClientSide()) {
             // client side, if is going to get activated, ask for server preview
             if (!isInstantAndUndeployed(capsule)
                     && (CapsuleItem.hasState(capsule, CapsuleState.LINKED) || CapsuleItem.hasState(capsule, CapsuleState.ONE_USE))) {
                 BlockHitResult rtr = hasStructureLink(capsule) ? Spacial.clientRayTracePreview(playerIn, 0, getSize(capsule)) : null;
                 BlockPos dest = rtr != null && rtr.getType() == HitResult.Type.BLOCK ? Spacial.getDeployPosition(worldIn, rtr).offset(0, CapsuleItem.getYOffset(capsule), 0) : null;
                 if (dest != null) {
-                    String structureName = NBTHelper.getOrCreateTag(capsule).getString("structureName");
+                    String structureName = NBTHelper.getOrCreateTag(capsule).getStringOr("structureName", "");
                     if (structureName != null && !structureName.isEmpty()) {
                         Services.NETWORK.sendToServer(new CapsuleContentPreviewQueryToServer(structureName));
                     }
@@ -650,7 +652,8 @@ public class CapsuleItem extends Item {
             }
         }
 
-        return new InteractionResultHolder<>(InteractionResult.SUCCESS, capsule);
+        // the capsule is changed in place, so no heldItemTransformedTo
+        return InteractionResult.SUCCESS;
     }
 
     public void activateCapsule(ItemStack capsule, ServerLevel worldIn, Player playerIn) {
@@ -677,7 +680,7 @@ public class CapsuleItem extends Item {
 
     private void startTimer(Level worldIn, Player playerIn, ItemStack capsule) {
         NBTHelper.updateTag(capsule, tag -> {
-            CompoundTag timer = tag.getCompound("activetimer");
+            CompoundTag timer = tag.getCompoundOrEmpty("activetimer");
             timer.putLong("starttime", worldIn.getGameTime());
             tag.put("activetimer", timer);
         });
@@ -698,34 +701,31 @@ public class CapsuleItem extends Item {
      * A date further than the delay comes from another world or from a game time that went back: it is ignored.
      */
     public static boolean canUndeploy(ItemStack capsule, Level level) {
-        long undeployAt = NBTHelper.getOrCreateTag(capsule).getLong("undeployAt");
+        long undeployAt = NBTHelper.getOrCreateTag(capsule).getLongOr("undeployAt", 0L);
         long now = level.getGameTime();
         return now >= undeployAt || undeployAt - now > UNDEPLOY_DELAY;
     }
 
 
     /**
-     * Manage the "activated" state of the capsule.
+     * Manage the "activated" state of the capsule. Called on the server only.
      */
     @Override
-    public void inventoryTick(ItemStack stack, Level worldIn, Entity entityIn, int itemSlot, boolean isSelected) {
-        super.inventoryTick(stack, worldIn, entityIn, itemSlot, isSelected);
+    public void inventoryTick(ItemStack stack, ServerLevel worldIn, Entity entityIn, @Nullable EquipmentSlot slot) {
+        super.inventoryTick(stack, worldIn, entityIn, slot);
 
-        if (!worldIn.isClientSide) {
+        // disable capsule after some time
+        CompoundTag timer = NBTHelper.getOrCreateTag(stack).getCompoundOrEmpty("activetimer");
 
-            // disable capsule after some time
-            CompoundTag timer = NBTHelper.getOrCreateTag(stack).getCompound("activetimer");
-
-            long now = worldIn.getGameTime();
-            long start = timer.getLong("starttime");
-            if (isActivated(stack) && timer.contains("starttime") && (now >= start + Config.previewDisplayDuration || start > now)) {
-                revertStateFromActivated(stack);
-                worldIn.playSound(null, entityIn.blockPosition(), SoundEvents.STONE_BUTTON_CLICK_OFF, SoundSource.BLOCKS, 0.2F, 0.4F);
-            }
-            // special case that can happen in case of crash
-            if (isActivated(stack) && !timer.contains("starttime")) {
-                revertStateFromActivated(stack);
-            }
+        long now = worldIn.getGameTime();
+        long start = timer.getLongOr("starttime", 0L);
+        if (isActivated(stack) && timer.contains("starttime") && (now >= start + Config.previewDisplayDuration || start > now)) {
+            revertStateFromActivated(stack);
+            worldIn.playSound(null, entityIn.blockPosition(), SoundEvents.STONE_BUTTON_CLICK_OFF, SoundSource.BLOCKS, 0.2F, 0.4F);
+        }
+        // special case that can happen in case of crash
+        if (isActivated(stack) && !timer.contains("starttime")) {
+            revertStateFromActivated(stack);
         }
     }
 
@@ -737,7 +737,7 @@ public class CapsuleItem extends Item {
         if (capsule == null) return false;
 
         // Deploying capsule content on collision with a block
-        if (!entity.getCommandSenderWorld().isClientSide
+        if (!entity.level().isClientSide()
                 && entity.tickCount > 2 // avoid immediate collision
                 && isActivated(capsule)
                 && (entity.verticalCollision || entity.horizontalCollision || Spacial.ItemEntityShouldAndCollideLiquid(entity))
@@ -746,7 +746,7 @@ public class CapsuleItem extends Item {
         }
 
         // throwing the capsule toward the right place
-        if (!entity.getCommandSenderWorld().isClientSide
+        if (!entity.level().isClientSide()
                 && isActivated(capsule)
                 && NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("deployAt")
                 && (!entity.verticalCollision || entity.horizontalCollision) && !Spacial.ItemEntityShouldAndCollideLiquid(entity)) {
@@ -762,7 +762,7 @@ public class CapsuleItem extends Item {
      * it was reported already, and is retried when the capsule is used.
      */
     public static void onPlayerTick(Player player) {
-        if (!player.level().isClientSide) {
+        if (!player.level().isClientSide()) {
             for (int i = 0; i < player.getInventory().getContainerSize(); ++i) {
                 ItemStack itemstack = player.getInventory().getItem(i);
                 if (NBTHelper.hasTag(itemstack)) {
@@ -776,11 +776,11 @@ public class CapsuleItem extends Item {
     }
 
     @Override
-    public void onCraftedBy(ItemStack capsule, Level worldIn, Player playerIn) {
+    public void onCraftedBy(ItemStack capsule, Player playerIn) {
         // a shift-click also calls onCraftedBy on a copy of the result made before the craft, which would leave an unused
         // template: only the crafted item itself gets one here, a capsule crafted otherwise gets it from onPlayerTick
         if (needsTemplateCopy(capsule) && !isCraftedItem(playerIn, capsule)) return;
-        copyTemplateIfNeeded(capsule, worldIn, playerIn);
+        copyTemplateIfNeeded(capsule, playerIn.level(), playerIn);
     }
 
     /**
@@ -818,13 +818,13 @@ public class CapsuleItem extends Item {
     public static void copyTemplateIfNeeded(ItemStack capsule, Level level, @Nullable Player player) {
         if (isBlueprint(capsule)) {
             duplicateBlueprintTemplate(capsule, level, player);
-        } else if (!level.isClientSide && needsTemplateCopy(capsule)) {
+        } else if (!level.isClientSide() && needsTemplateCopy(capsule)) {
             Capsule.copyLinkedTemplate(capsule, (ServerLevel) level, player);
         }
     }
 
     public static void duplicateBlueprintTemplate(ItemStack capsule, Level worldIn, Player playerIn) {
-        if (!worldIn.isClientSide && capsule.getItem() instanceof CapsuleItem && isBlueprint(capsule)) {
+        if (!worldIn.isClientSide() && capsule.getItem() instanceof CapsuleItem && isBlueprint(capsule)) {
             String srcStructurePath = CapsuleItem.getStructureName(capsule);
             if (srcStructurePath != null) {
                 String templateName = StructureSaver.createBlueprintTemplate(srcStructurePath, capsule, (ServerLevel) worldIn, playerIn);
@@ -838,12 +838,10 @@ public class CapsuleItem extends Item {
     public static Map<BlockPos, Block> getOccupiedSourcePos(ItemStack capsule) {
         Map<BlockPos, Block> occupiedSources = null;
         if (NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("occupiedSpawnPositions")) {
-            occupiedSources = new HashMap<>();
-            ListTag list = NBTHelper.getOrCreateTag(capsule).getList("occupiedSpawnPositions", 10);
-            for (int i = 0; i < list.size(); i++) {
-                CompoundTag entry = list.getCompound(i);
-                occupiedSources.put(BlockPos.of(entry.getLong("pos")), Block.stateById(entry.getInt("blockId")).getBlock());
-            }
+            Map<BlockPos, Block> sources = new HashMap<>();
+            NBTHelper.getOrCreateTag(capsule).getListOrEmpty("occupiedSpawnPositions").compoundStream().forEach(entry ->
+                    sources.put(BlockPos.of(entry.getLongOr("pos", 0L)), Block.stateById(entry.getIntOr("blockId", 0)).getBlock()));
+            occupiedSources = sources;
         }
         return occupiedSources;
     }
@@ -879,7 +877,7 @@ public class CapsuleItem extends Item {
                 color = 0x7CC4EA; // trick for blueprint to reuse the "deployed" item model and get okish label color
             } else {
                 if (NBTHelper.hasTag(stack) && NBTHelper.getOrCreateTag(stack).contains("color")) {
-                    color = NBTHelper.getOrCreateTag(stack).getInt("color");
+                    color = NBTHelper.getOrCreateTag(stack).getIntOr("color", 0);
                 }
             }
         } else if (renderPass == 2) {
@@ -889,7 +887,7 @@ public class CapsuleItem extends Item {
                 color = 0xFFFFFF;
             }
         }
-        // NeoForge 1.21.1 interprets color as ARGB - ensure full alpha
+        // item tint sources return ARGB and must be opaque
         return 0xFF000000 | color;
     }
 
@@ -922,20 +920,20 @@ public class CapsuleItem extends Item {
             pos.putInt("x", dest.getX());
             pos.putInt("y", dest.getY());
             pos.putInt("z", dest.getZ());
-            pos.putString("dim", dimID.location().toString());
+            pos.putString("dim", dimID.identifier().toString());
         }
         NBTHelper.addTagElement(capsule, "sourceInventory", pos);
     }
 
     public static boolean hasSourceInventory(ItemStack capsule) {
-        return NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("sourceInventory") && NBTHelper.getOrCreateTag(capsule).getCompound("sourceInventory").contains("x");
+        return NBTHelper.hasTag(capsule) && NBTHelper.getOrCreateTag(capsule).contains("sourceInventory") && NBTHelper.getOrCreateTag(capsule).getCompoundOrEmpty("sourceInventory").contains("x");
     }
 
     @Nullable
     public static BlockPos getSourceInventoryLocation(ItemStack capsule) {
         if (hasSourceInventory(capsule)) {
-            CompoundTag sourceInventory = NBTHelper.getOrCreateTag(capsule).getCompound("sourceInventory");
-            return new BlockPos(sourceInventory.getInt("x"), sourceInventory.getInt("y"), sourceInventory.getInt("z"));
+            CompoundTag sourceInventory = NBTHelper.getOrCreateTag(capsule).getCompoundOrEmpty("sourceInventory");
+            return new BlockPos(sourceInventory.getIntOr("x", 0), sourceInventory.getIntOr("y", 0), sourceInventory.getIntOr("z", 0));
         }
         return null;
     }
@@ -943,8 +941,8 @@ public class CapsuleItem extends Item {
     @Nullable
     public static ResourceKey<Level> getSourceInventoryDimension(ItemStack capsule) {
         if (hasSourceInventory(capsule)) {
-            return ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(
-                    NBTHelper.getOrCreateTag(capsule).getCompound("sourceInventory").getString("dim")
+            return ResourceKey.create(Registries.DIMENSION, Identifier.parse(
+                    NBTHelper.getOrCreateTag(capsule).getCompoundOrEmpty("sourceInventory").getStringOr("dim", "")
             ));
         }
         return null;
@@ -973,8 +971,8 @@ public class CapsuleItem extends Item {
     public static StructurePlaceSettings getPlacement(ItemStack capsule) {
         if (hasPlacement(capsule)) {
             return new StructurePlaceSettings()
-                    .setMirror(Mirror.valueOf(NBTHelper.getOrCreateTag(capsule).getString("mirror")))
-                    .setRotation(Rotation.valueOf(NBTHelper.getOrCreateTag(capsule).getString("rotation")))
+                    .setMirror(Mirror.valueOf(NBTHelper.getOrCreateTag(capsule).getStringOr("mirror", "")))
+                    .setRotation(Rotation.valueOf(NBTHelper.getOrCreateTag(capsule).getStringOr("rotation", "")))
                     .setIgnoreEntities(false);
         }
         return new StructurePlaceSettings();

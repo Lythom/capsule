@@ -5,9 +5,8 @@ import draylar.goml.GetOffMyLawn;
 import draylar.goml.api.ClaimUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -24,7 +23,7 @@ import static capsule.gametest.CapsuleTestUtils.assertTrue;
  */
 public class GetOffMyLawnTests {
 
-    @GameTest(template = "empty17", batch = "getoffmylawn", timeoutTicks = 200)
+    @CapsuleGameTest(template = "empty17", batch = "getoffmylawn", timeoutTicks = 200)
     public static void getOffMyLawnVetoesStrangers(GameTestHelper helper) {
         ServerPlayer owner = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(0, 1, 16));
         ServerPlayer member = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 16));
@@ -32,7 +31,7 @@ public class GetOffMyLawnTests {
 
         // placed by the owner like a player does, its claim covers 4 blocks around it (5 towards positive coordinates)
         BlockPos anchor = new BlockPos(4, 1, 4);
-        Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("goml", "makeshift_claim_anchor"));
+        Block block = BuiltInRegistries.BLOCK.getValue(Identifier.fromNamespaceAndPath("goml", "makeshift_claim_anchor"));
         int radius = GetOffMyLawn.CONFIG.makeshiftRadius;
         GetOffMyLawn.CONFIG.makeshiftRadius = 4;
         helper.setBlock(anchor, block);

@@ -16,7 +16,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -24,18 +24,25 @@ import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeMap;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Loader independent helpers shared by the capsule GameTests.
@@ -52,7 +59,7 @@ public class CapsuleTestUtils {
     public static ItemStack capture(GameTestHelper helper, BlockPos relativeCorner, int size) {
         ItemStack capsule = emptyCapsule(size);
         if (!Capsule.captureAtPosition(capsule, null, size, helper.getLevel(), helper.absolutePos(relativeCorner))) {
-            helper.fail("capture failed", relativeCorner);
+            helper.fail(Component.literal("capture failed"), relativeCorner);
         }
         return capsule;
     }
@@ -76,7 +83,7 @@ public class CapsuleTestUtils {
             String capsule = overpowered ? "an overpowered capsule" : "a capsule";
             helper.setBlock(stone, Blocks.STONE);
             if (!Capsule.captureAtPosition(Capsule.newEmptyCapsuleItemStack(0, 0, size, overpowered, null, 0), null, size, helper.getLevel(), helper.absolutePos(relativeCorner))) {
-                helper.fail(capsule + " failed to capture", relativeCorner);
+                helper.fail(Component.literal(capsule + " failed to capture"), relativeCorner);
             }
             helper.assertBlockNotPresent(Blocks.STONE, stone);
             states.forEach((pos, state) -> {
@@ -87,11 +94,11 @@ public class CapsuleTestUtils {
     }
 
     public static Block block(String id) {
-        return BuiltInRegistries.BLOCK.get(ResourceLocation.parse(id));
+        return BuiltInRegistries.BLOCK.getValue(Identifier.parse(id));
     }
 
     public static Item item(String id) {
-        return BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
+        return BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
     }
 
     public static CapsuleTemplate template(GameTestHelper helper, ItemStack capsule) {
@@ -108,7 +115,7 @@ public class CapsuleTestUtils {
     public static void clear(GameTestHelper helper, BlockPos from, BlockPos to) {
         helper.killAllEntities();
         BlockPos.betweenClosed(helper.absolutePos(from), helper.absolutePos(to)).forEach(p -> {
-            Clearable.tryClear(helper.getLevel().getBlockEntity(p));
+            if (helper.getLevel().getBlockEntity(p) instanceof Clearable clearable) clearable.clearContent();
             helper.getLevel().setBlock(p, Blocks.AIR.defaultBlockState(), 2 | 16);
         });
     }
@@ -144,17 +151,40 @@ public class CapsuleTestUtils {
             }
         }, connection);
         new ServerGamePacketListenerImpl(helper.getLevel().getServer(), connection, player, cookie);
+        // since 26.1 a new player starts in the default game mode of the server, creative on the GameTest server
+        player.setGameMode(GameType.SURVIVAL);
         Vec3 pos = helper.absoluteVec(Vec3.atBottomCenterOf(relativePos));
-        player.moveTo(pos.x, pos.y, pos.z, 0, 0);
+        player.snapTo(pos.x, pos.y, pos.z, 0, 0);
         helper.getLevel().addNewPlayer(player);
         return player;
     }
 
     public static void removePlayer(ServerPlayer player) {
-        player.serverLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+        player.level().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
     }
 
     public static void assertTrue(GameTestHelper helper, boolean condition, String message) {
         if (!condition) helper.fail(message);
+    }
+
+    /**
+     * Runs action with the recipes of manager plus extra, then puts the recipes back. Since Minecraft 1.21.2 the
+     * recipe manager has no API to replace its recipes, so its recipe map is swapped by reflection.
+     */
+    public static <T> T withRecipes(RecipeManager manager, List<RecipeHolder<?>> extra, Supplier<T> action) {
+        try {
+            Field field = Arrays.stream(RecipeManager.class.getDeclaredFields())
+                    .filter(f -> f.getType() == RecipeMap.class).findFirst().orElseThrow();
+            field.setAccessible(true);
+            RecipeMap original = (RecipeMap) field.get(manager);
+            field.set(manager, RecipeMap.create(Stream.concat(original.values().stream(), extra.stream()).toList()));
+            try {
+                return action.get();
+            } finally {
+                field.set(manager, original);
+            }
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }

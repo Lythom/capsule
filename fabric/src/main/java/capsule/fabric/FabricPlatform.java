@@ -7,8 +7,9 @@ import com.mojang.authlib.GameProfile;
 import eu.pb4.common.protection.api.CommonProtection;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.fabricmc.fabric.api.entity.FakePlayer;
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.recipe.v1.ingredient.DefaultCustomIngredients;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
 import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
@@ -19,12 +20,14 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Rotation;
@@ -33,6 +36,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import javax.annotation.Nullable;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -41,7 +45,7 @@ public class FabricPlatform implements Platform {
             .persistent(CompoundTag.CODEC)
             .copyOnDeath()
             .initializer(CompoundTag::new)
-            .buildAndRegister(ResourceLocation.fromNamespaceAndPath(CapsuleMod.MODID, "persistent_data"));
+            .buildAndRegister(Identifier.fromNamespaceAndPath(CapsuleMod.MODID, "persistent_data"));
 
     @Override
     public boolean isModLoaded(String modId) {
@@ -63,23 +67,30 @@ public class FabricPlatform implements Platform {
     @Override
     @SuppressWarnings("unchecked")
     public <T> Supplier<T> register(Registry<? super T> registry, String name, Supplier<T> factory) {
-        T value = Registry.register((Registry<T>) registry, ResourceLocation.fromNamespaceAndPath(CapsuleMod.MODID, name), factory.get());
+        T value = Registry.register((Registry<T>) registry, Identifier.fromNamespaceAndPath(CapsuleMod.MODID, name), factory.get());
         return () -> value;
     }
 
     @Override
     public CreativeModeTab.Builder creativeTabBuilder() {
-        return FabricItemGroup.builder();
+        return FabricCreativeModeTab.builder();
     }
 
     @Override
     public ItemStack getCraftingRemainingItem(ItemStack stack) {
-        return stack.getRecipeRemainder();
+        ItemStackTemplate remainder = stack.getCraftingRemainder();
+        return remainder == null ? ItemStack.EMPTY : remainder.create();
+    }
+
+    @Override
+    public Ingredient componentsIngredient(ItemStack... stacks) {
+        Ingredient[] each = Arrays.stream(stacks).map(DefaultCustomIngredients::components).toArray(Ingredient[]::new);
+        return each.length == 1 ? each[0] : DefaultCustomIngredients.any(each);
     }
 
     @Override
     public boolean canPlaceBlock(ServerLevel level, BlockPos pos, Player player) {
-        return CommonProtection.canPlaceBlock(level, pos, player.getGameProfile(), player);
+        return CommonProtection.canPlaceBlock(level, pos, player.nameAndId(), player);
     }
 
     @Override

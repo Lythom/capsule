@@ -51,6 +51,27 @@ modrinth_url() {
     download "$1" "$2/$(basename "$1" | python3 -c 'import re,sys,urllib.parse; print(re.sub(r"[ ()\[\]]", "_", urllib.parse.unquote(sys.stdin.read().strip())))')"
 }
 
+# The claim mods tested on real servers, Modrinth project:sha1. Fabric: Get Off My Lawn ReServed 1.21.0+26.2 with
+# Polymer 0.17.5+26.2 (it requires polymer-core), Open Parties and Claims 0.33.0, Flan 26.2-1.12.8 (validate-all.sh and
+# multiplayer.sh). NeoForge: the versions of -PmodCompat (gradle.properties), Open Parties and Claims and Flan
+FABRIC_CLAIM_MODS=(goml-reserved:1fb10a769a0f338b62ff23aeb25c61955a96565b polymer:115afd5dc50584d1ac294fe71b5aeb4e9138e434
+    open-parties-and-claims:138c08aecb5c3a1d57ea18054fda8735bbc2fa1e flan:4919b45aa772eaae4eff13253e9632b9b9deebbb)
+
+# claim_mods <loader> <dir>: the jars of the claim mods of the loader in dir (emptied first)
+claim_mods() {
+    rm -rf "$2"
+    mkdir -p "$2"
+    if [ "$1" = fabric ]; then
+        local mod
+        for mod in "${FABRIC_CLAIM_MODS[@]}"; do
+            modrinth_file "${mod#*:}" "$2" > /dev/null
+        done
+    else
+        modrinth_jar open-parties-and-claims "$(prop opac_neoforge_version)" "$2"
+        modrinth_jar flan "$(prop flan_neoforge_version)" "$2"
+    fi
+}
+
 loader_of() {
     case "$(basename "$1")" in
         *neoforge*) echo neoforge ;;

@@ -12,27 +12,28 @@ import capsule.items.CapsuleItem.CapsuleState;
 import capsule.structure.CapsuleTemplate;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import net.minecraft.commands.arguments.item.ItemInput;
 import net.minecraft.commands.arguments.item.ItemParser;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.NonNullList;
 import net.minecraft.core.dispenser.BlockSource;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingBookCategory;
+import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
-import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.ShapelessRecipe;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -43,7 +44,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 import static capsule.gametest.CapsuleTestUtils.assertTrue;
 import static capsule.gametest.CapsuleTestUtils.capture;
@@ -65,7 +65,7 @@ public class LinkedTemplateCopyTests {
     private static String configTemplate(GameTestHelper helper, String name) {
         helper.setBlock(1, 1, 1, Blocks.STONE);
         helper.setBlock(2, 1, 2, Blocks.CHEST);
-        ChestBlockEntity chest = helper.getBlockEntity(new BlockPos(2, 1, 2));
+        ChestBlockEntity chest = helper.getBlockEntity(new BlockPos(2, 1, 2), ChestBlockEntity.class);
         chest.setItem(0, new ItemStack(Items.DIAMOND));
         helper.setBlock(3, 2, 3, Blocks.OAK_PLANKS);
         ItemStack captured = capture(helper, new BlockPos(1, 1, 1), 3);
@@ -77,7 +77,7 @@ public class LinkedTemplateCopyTests {
     }
 
     private static void deleteConfigTemplate(GameTestHelper helper, String path) {
-        StructureSaver.getRewardManager(helper.getLevel().getServer().getResourceManager()).deleteTemplate(ResourceLocation.parse(path));
+        StructureSaver.getRewardManager(helper.getLevel().getServer().getResourceManager()).deleteTemplate(Identifier.parse(path));
     }
 
     /**
@@ -85,10 +85,9 @@ public class LinkedTemplateCopyTests {
      */
     private static ItemStack taggedCapsule(GameTestHelper helper, String structureName, int size) {
         String item = CapsuleMod.MODID + ":capsule[custom_data={color:6196919,label:\"burner_researcher\",size:" + size + ",state:2,structureName:\""
-                + structureName + "\",templateShouldBeCopied:1b},dyed_color={rgb:8072841}]";
+                + structureName + "\",templateShouldBeCopied:1b},dyed_color=8072841]";
         try {
-            ItemParser.ItemResult result = new ItemParser(helper.getLevel().registryAccess()).parse(new StringReader(item));
-            return new ItemInput(result.item(), result.components()).createItemStack(1, false);
+            return new ItemParser(helper.getLevel().registryAccess()).parse(new StringReader(item)).createItemStack(1);
         } catch (CommandSyntaxException e) {
             throw new RuntimeException(e);
         }
@@ -106,16 +105,13 @@ public class LinkedTemplateCopyTests {
      * Runs craft with a shapeless recipe turning a furnace into result, removed afterwards.
      */
     private static void withRecipe(GameTestHelper helper, ItemStack result, Runnable craft) {
-        RecipeManager recipes = helper.getLevel().getRecipeManager();
-        List<RecipeHolder<?>> original = List.copyOf(recipes.getRecipes());
-        RecipeHolder<ShapelessRecipe> recipe = new RecipeHolder<>(ResourceLocation.fromNamespaceAndPath(CapsuleMod.MODID, "test_linked_template_copy"),
-                new ShapelessRecipe("", CraftingBookCategory.MISC, result, NonNullList.of(Ingredient.EMPTY, Ingredient.of(Items.FURNACE))));
-        recipes.replaceRecipes(Stream.concat(original.stream(), Stream.of(recipe)).toList());
-        try {
+        RecipeHolder<ShapelessRecipe> recipe = new RecipeHolder<>(ResourceKey.create(Registries.RECIPE, Identifier.fromNamespaceAndPath(CapsuleMod.MODID, "test_linked_template_copy")),
+                new ShapelessRecipe(new Recipe.CommonInfo(true), new CraftingRecipe.CraftingBookInfo(CraftingBookCategory.MISC, ""),
+                        ItemStackTemplate.fromNonEmptyStack(result), List.of(Ingredient.of(Items.FURNACE))));
+        CapsuleTestUtils.withRecipes(helper.getLevel().recipeAccess(), List.of(recipe), () -> {
             craft.run();
-        } finally {
-            recipes.replaceRecipes(original);
-        }
+            return null;
+        });
     }
 
     /**
@@ -136,7 +132,7 @@ public class LinkedTemplateCopyTests {
         withRecipe(helper, result, () -> {
             CraftingMenu menu = craftingMenu(helper, player, times);
             for (int i = 0; i < times; i++) {
-                menu.clicked(RESULT, 0, ClickType.PICKUP, player);
+                menu.clicked(RESULT, 0, ContainerInput.PICKUP, player);
                 crafted.add(menu.getCarried());
                 menu.setCarried(ItemStack.EMPTY);
             }
@@ -169,7 +165,7 @@ public class LinkedTemplateCopyTests {
         BlockPos.betweenClosed(corner, corner.offset(2, 2, 2)).forEach(p -> helper.assertBlockPresent(Blocks.AIR, p));
     }
 
-    @GameTest(template = "empty")
+    @CapsuleGameTest(template = "empty")
     public static void craftedLinkedCapsuleOwnsACopyOfItsTemplate(GameTestHelper helper) {
         String source = configTemplate(helper, "crafted");
         ServerPlayer player = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
@@ -180,7 +176,7 @@ public class LinkedTemplateCopyTests {
             String name = CapsuleItem.getStructureName(capsule);
             assertTrue(helper, name.startsWith("c-test-player-"), "the template should be named after the player, got " + name);
             assertTrue(helper, CapsuleItem.getSize(capsule) == 3, "the capsule should grow to the template size, got " + CapsuleItem.getSize(capsule));
-            assertTrue(helper, "burner_researcher".equals(NBTHelper.getOrCreateTag(capsule).getString("label")), "the label should be kept");
+            assertTrue(helper, "burner_researcher".equals(NBTHelper.getOrCreateTag(capsule).getStringOr("label", "")), "the label should be kept");
             assertTrue(helper, CapsuleItem.getMaterialColor(capsule) == 6196919 && MinecraftNBT.getColor(capsule) == 8072841, "the colors should be kept");
             assertTrue(helper, NBTHelper.getOrCreateTag(capsule).contains("canRotate"), "canRotate should be read from the template");
 
@@ -202,7 +198,7 @@ public class LinkedTemplateCopyTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @CapsuleGameTest(template = "empty")
     public static void twoCraftsGiveTwoTemplates(GameTestHelper helper) {
         String source = configTemplate(helper, "two_crafts");
         ServerPlayer player = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
@@ -246,7 +242,7 @@ public class LinkedTemplateCopyTests {
      * Every crafted capsule in the inventory owns a copy of source, and no other copy was written.
      */
     private static void assertOneCopyPerCapsule(GameTestHelper helper, ServerPlayer player, String source, int crafts) {
-        List<ItemStack> crafted = player.getInventory().items.stream().filter(s -> s.getItem() instanceof CapsuleItem).toList();
+        List<ItemStack> crafted = player.getInventory().getNonEquipmentItems().stream().filter(s -> s.getItem() instanceof CapsuleItem).toList();
         assertTrue(helper, crafted.size() == crafts, "expected " + crafts + " capsules, got " + crafted.size());
         crafted.forEach(capsule -> assertOwnsACopy(helper, capsule, source));
         long names = crafted.stream().map(CapsuleItem::getStructureName).distinct().count();
@@ -254,14 +250,14 @@ public class LinkedTemplateCopyTests {
         assertTrue(helper, copiesOf(helper, source) == crafts, "no unused template should be written, got " + copiesOf(helper, source) + " for " + crafts + " capsules");
     }
 
-    @GameTest(template = "empty")
+    @CapsuleGameTest(template = "empty")
     public static void shiftCraftGivesOneTemplatePerCapsule(GameTestHelper helper) {
         String source = configTemplate(helper, "shift_craft");
         ServerPlayer player = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         try {
             withRecipe(helper, taggedCapsule(helper, source, 3), () -> {
                 CraftingMenu menu = craftingMenu(helper, player, 3);
-                menu.clicked(RESULT, 0, ClickType.QUICK_MOVE, player);
+                menu.clicked(RESULT, 0, ContainerInput.QUICK_MOVE, player);
                 player.containerMenu = player.inventoryMenu;
             });
             assertOneCopyPerCapsule(helper, player, source, 3);
@@ -276,14 +272,14 @@ public class LinkedTemplateCopyTests {
      * The inventory grid calls onCraftedBy on a copy of the result only: the crafted capsules get their template on
      * the next player tick.
      */
-    @GameTest(template = "empty")
+    @CapsuleGameTest(template = "empty")
     public static void inventoryGridShiftCraftGivesOneTemplatePerCapsule(GameTestHelper helper) {
         String source = configTemplate(helper, "inventory_shift_craft");
         ServerPlayer player = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
         try {
             withRecipe(helper, taggedCapsule(helper, source, 3), () -> {
                 player.inventoryMenu.getSlot(1).set(new ItemStack(Items.FURNACE, 2));
-                player.inventoryMenu.clicked(RESULT, 0, ClickType.QUICK_MOVE, player);
+                player.inventoryMenu.clicked(RESULT, 0, ContainerInput.QUICK_MOVE, player);
             });
             CapsuleItem.onPlayerTick(player);
             assertOneCopyPerCapsule(helper, player, source, 2);
@@ -294,7 +290,7 @@ public class LinkedTemplateCopyTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @CapsuleGameTest(template = "empty")
     public static void taggedCapsuleInTheInventoryIsCopiedOnPlayerTick(GameTestHelper helper) {
         String source = configTemplate(helper, "player_tick");
         ServerPlayer player = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));
@@ -316,7 +312,7 @@ public class LinkedTemplateCopyTests {
     /**
      * A tagged capsule that never reached a player, out of a Crafter: the dispenser gives it its template, sized for it.
      */
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @CapsuleGameTest(template = "empty", timeoutTicks = 100)
     public static void dispensedTaggedCapsuleGetsItsTemplateFirst(GameTestHelper helper) {
         String source = configTemplate(helper, "dispensed");
         DispenserBlockEntity dispenser = ClaimTests.dispenser(helper, new BlockPos(4, 1, 4));
@@ -360,7 +356,7 @@ public class LinkedTemplateCopyTests {
         }
     }
 
-    @GameTest(template = "empty")
+    @CapsuleGameTest(template = "empty")
     public static void missingSourceTemplateIsNeverDeployedEmpty(GameTestHelper helper) {
         String source = Config.rewardTemplatesPath + "/gametest_missing_source";
         assertNeverDeploysEmpty(helper, source, "capsule.error.copySourceNotFound", logs ->
@@ -368,7 +364,7 @@ public class LinkedTemplateCopyTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @CapsuleGameTest(template = "empty")
     public static void sourceOutsideTheConfigFolderIsNotCopied(GameTestHelper helper) {
         helper.setBlock(1, 1, 1, Blocks.STONE);
         ItemStack captured = capture(helper, new BlockPos(1, 1, 1), 1);
@@ -385,7 +381,7 @@ public class LinkedTemplateCopyTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @CapsuleGameTest(template = "empty")
     public static void blueprintWithTemplateShouldBeCopiedKeepsItsBehavior(GameTestHelper helper) {
         String source = configTemplate(helper, "blueprint");
         ServerPlayer player = CapsuleTestUtils.survivalPlayer(helper, new BlockPos(8, 1, 8));

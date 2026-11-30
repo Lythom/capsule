@@ -7,7 +7,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.GsonHelper;
@@ -43,6 +43,23 @@ public class Files {
             }
         }
         return null;
+    }
+
+    /**
+     * Copies the file Capsule ships at assetPath (data/capsule/<assetPath>) to file, which is missing.
+     */
+    public static void restoreDefaultConfig(File file, String assetPath, ResourceManager ressourceManager) {
+        Identifier id = Identifier.fromNamespaceAndPath("capsule", assetPath);
+        ressourceManager.getResource(id).ifPresentOrElse(resource -> {
+            try (InputStream source = resource.open()) {
+                File parentFolder = file.getParentFile();
+                if (parentFolder != null && !parentFolder.exists()) parentFolder.mkdirs();
+                java.nio.file.Files.copy(source, file.toPath());
+                LOGGER.info("Restored the default " + file.getPath());
+            } catch (IOException e) {
+                LOGGER.error("Could not restore the default " + file.getPath(), e);
+            }
+        }, () -> LOGGER.error("Could not restore the default " + file.getPath() + ": " + id + " is missing"));
     }
 
     public static JsonObject copy(JsonObject original) {
@@ -146,7 +163,7 @@ public class Files {
 
     public static void populateFolder(File templateFolder, String assetPath, ResourceManager ressourceManager) {
         try {
-            for (Map.Entry<ResourceLocation, Resource> ressourceLoc : ressourceManager.listResources(assetPath, s -> s.getPath().endsWith(".json") || CapsuleTemplateManager.EXTENSIONS.stream().anyMatch(s.getPath()::endsWith)).entrySet()) {
+            for (Map.Entry<Identifier, Resource> ressourceLoc : ressourceManager.listResources(assetPath, s -> s.getPath().endsWith(".json") || CapsuleTemplateManager.EXTENSIONS.stream().anyMatch(s.getPath()::endsWith)).entrySet()) {
                 Resource resource = ressourceLoc.getValue();
                 // source path
                 String sourcePath = ressourceLoc.getKey().getPath();
@@ -189,7 +206,7 @@ public class Files {
                     String relative = templateFolder.toPath().relativize(path).toString().replace('\\', '/');
                     String name = withoutTemplateExtension(relative);
                     if (name == null || !path.toFile().isFile()) continue;
-                    if (ResourceLocation.isValidPath(name)) {
+                    if (Identifier.isValidPath(name)) {
                         onTemplateFound.accept(name);
                     } else {
                         LOGGER.warn("Ignoring template " + path + ": template file names can only contain a-z 0-9 / . _ -");

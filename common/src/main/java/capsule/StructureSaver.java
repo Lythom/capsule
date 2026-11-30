@@ -16,7 +16,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,7 +30,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -38,7 +38,6 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
-import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import org.apache.commons.lang3.tuple.Pair;
@@ -57,7 +56,6 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import static net.minecraft.nbt.Tag.TAG_COMPOUND;
 
 public class StructureSaver {
     protected static final Logger LOGGER = LogManager.getLogger(StructureSaver.class);
@@ -104,7 +102,7 @@ public class StructureSaver {
             LOGGER.error("getTemplateManager returned null");
             return null;
         }
-        CapsuleTemplate template = templatemanager.getOrCreateTemplate(ResourceLocation.parse(capsuleStructureId));
+        CapsuleTemplate template = templatemanager.getOrCreateTemplate(Identifier.parse(capsuleStructureId));
         Map<BlockPos, Block> occupiedPositions = template.occupiedPositions;
         if (legacyItemOccupied != null) occupiedPositions = legacyItemOccupied;
         List<BlockPos> transferedPositions = template.snapshotBlocksFromWorld(worldserver, startPos, new BlockPos(size, size, size), occupiedPositions,
@@ -124,19 +122,19 @@ public class StructureSaver {
             }
         }
         template.removeOccupiedPositions();
-        if (player != null) template.setAuthor(player.getGameProfile().getName());
-        boolean writingOK = templatemanager.writeToFile(ResourceLocation.parse(capsuleStructureId));
+        if (player != null) template.setAuthor(player.getGameProfile().name());
+        boolean writingOK = templatemanager.writeToFile(Identifier.parse(capsuleStructureId));
         if (writingOK) {
             List<BlockPos> couldNotBeRemoved = removeTransferedBlockFromWorld(transferedPositions, worldserver, player, denied);
             for (Entity e : outCapturedEntities) {
-                Clearable.tryClear(e);
+                if (e instanceof Clearable clearable) clearable.clearContent();
                 e.remove(Entity.RemovalReason.DISCARDED);
             }
             // check if some remove failed, exclude those blocks from the template.
             if (couldNotBeRemoved != null) {
                 template.removeBlocks(couldNotBeRemoved, startPos);
             }
-            templatemanager.writeToFile(ResourceLocation.parse(capsuleStructureId));
+            templatemanager.writeToFile(Identifier.parse(capsuleStructureId));
 
         } else {
             printWriteTemplateError(player, capsuleStructureId);
@@ -175,7 +173,7 @@ public class StructureSaver {
         }
         blueprintTemplate.removeOccupiedPositions();
         String capsuleStructureId = CapsuleItem.getStructureName(blueprintItemStack);
-        boolean written = blueprint.getLeft().writeToFile(ResourceLocation.parse(capsuleStructureId));
+        boolean written = blueprint.getLeft().writeToFile(Identifier.parse(capsuleStructureId));
         if (written) {
             List<BlockPos> couldNotBeRemoved = removeTransferedBlockFromWorld(transferedPositions, worldserver, player, pos -> false);
             // check if some remove failed, it should never happen but keep it in case to prevent exploits
@@ -221,15 +219,15 @@ public class StructureSaver {
     public static boolean holdsItems(StructureTemplate.StructureBlockInfo b) {
         CompoundTag nbt = b.nbt();
         if (nbt == null) return false;
-        if (!nbt.getList("Items", TAG_COMPOUND).isEmpty()) return true;
+        if (nbt.getListOrEmpty("Items").compoundStream().findAny().isPresent()) return true;
         JsonObject keptNBT = Config.getBlueprintAllowedNBT(b.state().getBlock());
         // the root is the block entity itself, its keys are not an item stack
-        return nbt.getAllKeys().stream().anyMatch(key -> (keptNBT == null || !keptNBT.has(key)) && containsItemStack(nbt.get(key)));
+        return nbt.keySet().stream().anyMatch(key -> (keptNBT == null || !keptNBT.has(key)) && containsItemStack(nbt.get(key)));
     }
 
     private static boolean containsItemStack(Tag tag) {
         if (tag instanceof CompoundTag compound) {
-            return isItemStack(compound) || compound.getAllKeys().stream().anyMatch(key -> containsItemStack(compound.get(key)));
+            return isItemStack(compound) || compound.keySet().stream().anyMatch(key -> containsItemStack(compound.get(key)));
         }
         if (tag instanceof ListTag list) {
             return list.stream().anyMatch(StructureSaver::containsItemStack);
@@ -241,8 +239,8 @@ public class StructureSaver {
      * An item stack as ItemStack.save writes it (count), or in the format before 1.20.5 (Count).
      */
     private static boolean isItemStack(CompoundTag tag) {
-        if (!tag.contains("id", Tag.TAG_STRING) || Math.max(tag.getInt("count"), tag.getInt("Count")) <= 0) return false;
-        ResourceLocation id = ResourceLocation.tryParse(tag.getString("id"));
+        if (tag.getString("id").isEmpty() || Math.max(tag.getIntOr("count", 0), tag.getIntOr("Count", 0)) <= 0) return false;
+        Identifier id = Identifier.tryParse(tag.getStringOr("id", ""));
         return id != null && BuiltInRegistries.ITEM.getOptional(id).filter(item -> item != Items.AIR).isPresent();
     }
 
@@ -256,7 +254,7 @@ public class StructureSaver {
     public static CompoundTag filterIdentityNBT(StructureTemplate.StructureBlockInfo b) {
         CompoundTag nbt = b.nbt() != null ? b.nbt().copy() : new CompoundTag();
         List<String> converted = Config.getBlueprintIdentityNBT(b.state().getBlock());
-        nbt.getAllKeys().removeIf(key -> converted == null || !converted.contains(key));
+        nbt.keySet().removeIf(key -> converted == null || !converted.contains(key));
         return nbt;
     }
 
@@ -294,13 +292,12 @@ public class StructureSaver {
 
         // disable tileDrop during the operation so that broken block are not
         // itemized on the ground.
-        GameRules.BooleanValue entityDropsGameRule = world.getGameRules().getRule(GameRules.RULE_DOENTITYDROPS);
-        GameRules.BooleanValue tileDropsGameRule = world.getGameRules().getRule(GameRules.RULE_DOBLOCKDROPS);
-
-        boolean flagdoEntityDrops = world.getGameRules().getBoolean(GameRules.RULE_DOENTITYDROPS);
-        boolean flagdoTileDrops = world.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS);
-        entityDropsGameRule.set(false, world.getServer());
-        tileDropsGameRule.set(false, world.getServer());
+        // entity_drops and block_drops are the 1.21.1 doEntityDrops and doTileDrops
+        GameRules rules = world.getGameRules();
+        boolean flagdoEntityDrops = rules.get(GameRules.ENTITY_DROPS);
+        boolean flagdoTileDrops = rules.get(GameRules.BLOCK_DROPS);
+        rules.set(GameRules.ENTITY_DROPS, false, world.getServer());
+        rules.set(GameRules.BLOCK_DROPS, false, world.getServer());
         StructureSaver.preventItemDrop = true;
 
         // delete everything that as been saved in the capsule
@@ -313,7 +310,7 @@ public class StructureSaver {
                         BlockEntity BlockEntity = b.hasBlockEntity() ? world.getBlockEntity(pos) : null;
                         // content of TE have been snapshoted, remove the content
                         if (BlockEntity != null) {
-                            Clearable.tryClear(BlockEntity);
+                            if (BlockEntity instanceof Clearable clearable) clearable.clearContent();
                             world.setBlock(pos, Blocks.BARRIER.defaultBlockState(), 20); // from Template.placeInWorld
                         }
 
@@ -335,8 +332,8 @@ public class StructureSaver {
         } finally {
             // revert rule to previous value even in case of crash
             StructureSaver.preventItemDrop = false;
-            entityDropsGameRule.set(flagdoEntityDrops, world.getServer());
-            tileDropsGameRule.set(flagdoTileDrops, world.getServer());
+            rules.set(GameRules.ENTITY_DROPS, flagdoEntityDrops, world.getServer());
+            rules.set(GameRules.BLOCK_DROPS, flagdoTileDrops, world.getServer());
         }
 
         return couldNotBeRemoved;
@@ -379,7 +376,7 @@ public class StructureSaver {
         CapsuleTemplateManager templateManager = templatepair.getLeft();
         String capsuleStructureId = CapsuleItem.getStructureName(capsule);
         template.saveOccupiedPositions(occupiedPositions);
-        if (!templateManager.writeToFile(ResourceLocation.parse(capsuleStructureId))) {
+        if (!templateManager.writeToFile(Identifier.parse(capsuleStructureId))) {
             printWriteTemplateError(player, capsuleStructureId);
             return false;
         }
@@ -401,11 +398,11 @@ public class StructureSaver {
             // rollback
             removeTransferedBlockFromWorld(spawnedBlocks, playerWorld, null, pos -> false);
             template.removeOccupiedPositions();
-            if (!templateManager.writeToFile(ResourceLocation.parse(capsuleStructureId))) {
+            if (!templateManager.writeToFile(Identifier.parse(capsuleStructureId))) {
                 printWriteTemplateError(player, capsuleStructureId);
             }
             for (Entity e : spawnedEntities) {
-                Clearable.tryClear(e);
+                if (e instanceof Clearable clearable) clearable.clearContent();
                 e.remove(Entity.RemovalReason.DISCARDED);
             }
             return false;
@@ -432,7 +429,7 @@ public class StructureSaver {
         for (LivingEntity p : players) {
             for (int y = 0; y < size; y++) {
                 if (!checkBlockCollision(p)) {
-                    p.moveTo(p.getX(), p.getY() + 1, p.getZ());
+                    p.snapTo(p.getX(), p.getY() + 1, p.getZ());
                 }
             }
         }
@@ -464,7 +461,7 @@ public class StructureSaver {
      */
     private static boolean canPlace(ServerLevel worldserver, List<BlockPos> expectedOut, Predicate<BlockPos> claimed) {
         for (BlockPos blockPos : expectedOut) {
-            if (blockPos.getY() >= worldserver.getMaxBuildHeight() || blockPos.getY() <= worldserver.getMinBuildHeight() || claimed.test(blockPos))
+            if (blockPos.getY() > worldserver.getMaxY() || blockPos.getY() <= worldserver.getMinY() || claimed.test(blockPos))
                 return false;
         }
         return true;
@@ -491,7 +488,7 @@ public class StructureSaver {
             return Pair.of(null, null);
 
         String path = structurePath.toLowerCase();
-        CapsuleTemplate template = templatemanager.getOrCreateTemplate(ResourceLocation.parse(path));
+        CapsuleTemplate template = templatemanager.getOrCreateTemplate(Identifier.parse(path));
         return Pair.of(templatemanager, template);
     }
 
@@ -502,7 +499,7 @@ public class StructureSaver {
             return Pair.of(null, null);
 
         String path = structurePath.toLowerCase();
-        CapsuleTemplate template = templatemanager.getOrCreateTemplate(ResourceLocation.parse(path));
+        CapsuleTemplate template = templatemanager.getOrCreateTemplate(Identifier.parse(path));
         return Pair.of(templatemanager, template);
     }
 
@@ -590,9 +587,9 @@ public class StructureSaver {
      * Give an id to the capsule that has not already been taken. Ensure that content is not overwritten if capsuleData is removed.
      */
     public static String getUniqueName(ServerLevel playerWorld, String player) {
-        CapsuleSavedData csd = getCapsuleSavedData(playerWorld.getServer().overworld());
+        CapsuleSavedData csd = getCapsuleSavedData(playerWorld.getServer());
         String p = player.toLowerCase().codePoints()
-                .filter(c -> ResourceLocation.isAllowedInResourceLocation((char) c))
+                .filter(c -> Identifier.isAllowedInIdentifier((char) c))
                 .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
                 .toString();
         String capsuleID = "c-" + p + "-" + csd.getNextCount();
@@ -601,7 +598,7 @@ public class StructureSaver {
             LOGGER.error("getTemplateManager returned null");
             return "cexception-" + p + "-" + csd.getNextCount();
         }
-        while (templatemanager.getTemplate(ResourceLocation.parse(capsuleID)) != null) {
+        while (templatemanager.getTemplate(Identifier.parse(capsuleID)) != null) {
             capsuleID = "c-" + p + "-" + csd.getNextCount();
         }
 
@@ -612,14 +609,14 @@ public class StructureSaver {
      * Give an id to the capsule that has not already been taken. Ensure that content is not overwritten if capsuleData is removed.
      */
     public static String getBlueprintUniqueName(ServerLevel world) {
-        CapsuleSavedData csd = getCapsuleSavedData(world);
+        CapsuleSavedData csd = getCapsuleSavedData(world.getServer());
         String capsuleID = BLUEPRINT_PREFIX + csd.getNextCount();
         CapsuleTemplateManager templatemanager = getTemplateManager(world.getServer());
         if (templatemanager == null) {
             LOGGER.error("getTemplateManager returned null");
             return "bexception-" + csd.getNextCount();
         }
-        while (templatemanager.getTemplate(ResourceLocation.parse(capsuleID)) != null) {
+        while (templatemanager.getTemplate(Identifier.parse(capsuleID)) != null) {
             capsuleID = BLUEPRINT_PREFIX + csd.getNextCount();
         }
 
@@ -641,7 +638,7 @@ public class StructureSaver {
     public static boolean duplicateTemplate(CompoundTag templateData, String destinationStructureName, CapsuleTemplateManager destManager, boolean onlyWhitelisted, List<String> outExcluded) {
         // create a destination template
         String sanitized = destinationStructureName.toLowerCase();
-        ResourceLocation destinationLocation = ResourceLocation.parse(sanitized);
+        Identifier destinationLocation = Identifier.parse(sanitized);
         CapsuleTemplate destTemplate = destManager.getOrCreateTemplate(destinationLocation);
         // populate template from source data
         destTemplate.load(templateData, destinationLocation.toString());
@@ -688,7 +685,7 @@ public class StructureSaver {
      */
     @Nullable
     public static CapsuleTemplate getConfigTemplate(String path, MinecraftServer server) {
-        ResourceLocation location = ResourceLocation.tryParse(path.toLowerCase());
+        Identifier location = Identifier.tryParse(path.toLowerCase());
         if (location == null) return null;
         CapsuleTemplate template = getRewardManager(server.getResourceManager()).getTemplate(location);
         if (template == null || template.getPalette().isEmpty() && template.entities.isEmpty()) return null;
@@ -699,7 +696,7 @@ public class StructureSaver {
      * The files and resources searched for the config template at path, for error messages.
      */
     public static List<String> searchedConfigLocations(String path, MinecraftServer server) {
-        ResourceLocation location = ResourceLocation.tryParse(path.toLowerCase());
+        Identifier location = Identifier.tryParse(path.toLowerCase());
         return location == null ? List.of() : getRewardManager(server.getResourceManager()).searchedLocations(location);
     }
 
@@ -713,8 +710,8 @@ public class StructureSaver {
     /**
      * Get the Capsule saving tool that remembers last capsule id.
      */
-    public static CapsuleSavedData getCapsuleSavedData(ServerLevel capsuleWorld) {
-        return capsuleWorld.getDataStorage().computeIfAbsent(new SavedData.Factory<>(CapsuleSavedData::new, CapsuleSavedData::load, null), "capsuleData");
+    public static CapsuleSavedData getCapsuleSavedData(MinecraftServer server) {
+        return server.getDataStorage().computeIfAbsent(CapsuleSavedData.TYPE);
     }
 
     @Nullable
@@ -728,7 +725,7 @@ public class StructureSaver {
         Pair<CapsuleTemplateManager, CapsuleTemplate> source = getSourceTemplate(srcStructurePath, worldServer);
         if (source.getRight() == null || source.getRight().getPalette().isEmpty()) {
             LOGGER.error("Couldn't create a blueprint of {}: template not found or empty, searched {}", srcStructurePath,
-                    source.getLeft() == null ? "nothing" : source.getLeft().searchedLocations(ResourceLocation.parse(srcStructurePath.toLowerCase())));
+                    source.getLeft() == null ? "nothing" : source.getLeft().searchedLocations(Identifier.parse(srcStructurePath.toLowerCase())));
             if (playerIn != null) {
                 playerIn.sendSystemMessage(Component.translatable("capsule.error.blueprintSourceNotFound", srcStructurePath));
             }
@@ -751,7 +748,7 @@ public class StructureSaver {
         if (NBTHelper.hasTag(destCapsule) && NBTHelper.getOrCreateTag(destCapsule).contains("prevStructureName")) {
             if (templateManager != null) {
                 try {
-                    templateManager.deleteTemplate(ResourceLocation.parse(NBTHelper.getOrCreateTag(destCapsule).getString("prevStructureName")));
+                    templateManager.deleteTemplate(Identifier.parse(NBTHelper.getOrCreateTag(destCapsule).getStringOr("prevStructureName", "")));
                 } catch (Exception e) {
                     LOGGER.error(e);
                 }

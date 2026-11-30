@@ -17,6 +17,7 @@ import capsule.structure.CapsuleTemplateManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
@@ -24,13 +25,14 @@ import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -38,6 +40,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.Vec3;
 import org.apache.commons.lang3.text.WordUtils;
 import org.apache.logging.log4j.LogManager;
@@ -85,8 +88,8 @@ public class Capsule {
 
         CompoundTag tag = NBTHelper.getTag(capsule);
         if (tag == null) return;
-        CompoundTag spawnPos = tag.getCompound("spawnPosition");
-        BlockPos startPos = new BlockPos(spawnPos.getInt("x"), spawnPos.getInt("y"), spawnPos.getInt("z"));
+        CompoundTag spawnPos = tag.getCompoundOrEmpty("spawnPosition");
+        BlockPos startPos = new BlockPos(spawnPos.getIntOr("x", 0), spawnPos.getIntOr("y", 0), spawnPos.getIntOr("z", 0));
 
         int size = CapsuleItem.getSize(capsule);
 
@@ -99,7 +102,7 @@ public class Capsule {
             }
         } else {
             CompoundTag tagForName = NBTHelper.getTag(capsule);
-            String structureName = tagForName != null ? tagForName.getString("structureName") : "";
+            String structureName = tagForName != null ? tagForName.getStringOr("structureName", "") : "";
             CapsuleTemplate template = StructureSaver.undeploy(capsuleWorld, actor, structureName, startPos, size, CapsuleItem.getExcludedBlocs(capsule), CapsuleItem.getOccupiedSourcePos(capsule));
             boolean storageOK = template != null;
             if (storageOK) {
@@ -115,7 +118,7 @@ public class Capsule {
     private static void notifyUndeploy(Player playerIn, BlockPos startPos, int size, String templateName) {
         BlockPos center = startPos.offset(size / 2, size / 2, size / 2);
         Services.NETWORK.sendToPlayersNear(
-                (ServerLevel) playerIn.getCommandSenderWorld(),
+                (ServerLevel) playerIn.level(),
                 null,
                 center.getX(), center.getY(), center.getZ(), 200 + size,
                 new CapsuleUndeployNotifToClient(center, playerIn.blockPosition(), size, templateName)
@@ -144,14 +147,14 @@ public class Capsule {
         CompoundTag tag = NBTHelper.getTag(capsule);
         BlockPos dest;
         if (tag != null && tag.contains("deployAt")) {
-            BlockPos centerDest = BlockPos.of(tag.getLong("deployAt"));
+            BlockPos centerDest = BlockPos.of(tag.getLongOr("deployAt", 0L));
             dest = centerDest.offset(-extendLength, 0, -extendLength);
             NBTHelper.updateTag(capsule, t -> t.remove("deployAt"));
         } else {
             dest = anchorBlockPos.offset(-extendLength, 1, -extendLength);
         }
         CompoundTag tagForName = NBTHelper.getTag(capsule);
-        String structureName = tagForName != null ? tagForName.getString("structureName") : "";
+        String structureName = tagForName != null ? tagForName.getStringOr("structureName", "") : "";
 
         // do the transportation
         boolean result = StructureSaver.deploy(capsule, world, actor, dest, CapsuleItem.getPlacement(capsule));
@@ -159,7 +162,7 @@ public class Capsule {
         if (result) {
             // register the link in the capsule
             if (!CapsuleItem.isReward(capsule)) {
-                CapsuleItem.saveSpawnPosition(capsule, dest, world.dimension().location().toString());
+                CapsuleItem.saveSpawnPosition(capsule, dest, world.dimension().identifier().toString());
                 CapsuleItem.setState(capsule, CapsuleState.DEPLOYED);
                 if (!CapsuleItem.isBlueprint(capsule)) {
                     // remove the content from the structure block to prevent dupe using recovery capsule
@@ -204,7 +207,7 @@ public class Capsule {
      * Captures the content at source into a new template, as actor for claim mods.
      */
     public static boolean captureAtPosition(ItemStack capsule, @Nullable ServerPlayer actor, int size, ServerLevel playerWorld, BlockPos source) {
-        String throwerId = actor != null ? actor.getGameProfile().getName() : "CapsuleMod";
+        String throwerId = actor != null ? actor.getGameProfile().name() : "CapsuleMod";
         String capsuleID = StructureSaver.getUniqueName(playerWorld, throwerId);
         CapsuleTemplate template = StructureSaver.undeploy(playerWorld, actor, capsuleID, source, size, CapsuleItem.getExcludedBlocs(capsule), null);
         boolean storageOK = template != null;
@@ -367,7 +370,7 @@ public class Capsule {
     public static ItemEntity throwCapsule(ItemStack capsule, Player playerIn, BlockPos destination) {
         // startPosition from EntityThrowable
         double startPosition = playerIn.getY() - 0.3D + (double) playerIn.getEyeHeight();
-        ItemEntity ItemEntity = new ItemEntity(playerIn.getCommandSenderWorld(), playerIn.getX(), startPosition, playerIn.getZ(), capsule);
+        ItemEntity ItemEntity = new ItemEntity(playerIn.level(), playerIn.getX(), startPosition, playerIn.getZ(), capsule);
         ItemEntity.setPickUpDelay(20);// cannot be picked up before deployment
         ItemEntity.setThrower(playerIn);
         ItemEntity.setExtendedLifetime();
@@ -398,9 +401,9 @@ public class Capsule {
                     (double) (Mth.cos(playerIn.getYRot() * CapsuleItem.TO_RAD) * Mth.cos(playerIn.getXRot() * CapsuleItem.TO_RAD) * f) + playerInMotion.z
             );
         }
-        playerIn.getInventory().setItem(playerIn.getInventory().selected, ItemStack.EMPTY);
-        playerIn.getCommandSenderWorld().playSound(null, ItemEntity.blockPosition(), SoundEvents.ARROW_SHOOT, SoundSource.BLOCKS, 0.2F, 0.1f);
-        playerIn.getCommandSenderWorld().addFreshEntity(ItemEntity);
+        playerIn.getInventory().setItem(playerIn.getInventory().getSelectedSlot(), ItemStack.EMPTY);
+        playerIn.level().playSound(null, ItemEntity.blockPosition(), SoundEvents.ARROW_SHOOT, SoundSource.BLOCKS, 0.2F, 0.1f);
+        playerIn.level().addFreshEntity(ItemEntity);
         return ItemEntity;
     }
 
@@ -446,7 +449,7 @@ public class Capsule {
         final int extendLength = (size - 1) / 2;
 
         // get destination world available position
-        final ServerLevel itemWorld = (ServerLevel) itemEntity.getCommandSenderWorld();
+        final ServerLevel itemWorld = (ServerLevel) itemEntity.level();
 
         if (CapsuleItem.hasStructureLink(capsule)) {
 
@@ -495,9 +498,10 @@ public class Capsule {
      */
     @Nullable
     private static UUID thrower(ItemEntity itemEntity) {
-        CompoundTag data = new CompoundTag();
-        itemEntity.addAdditionalSaveData(data);
-        return data.hasUUID("Thrower") ? data.getUUID("Thrower") : null;
+        // addAdditionalSaveData is protected since 1.21.6, saveWithoutId writes the same keys
+        TagValueOutput data = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, itemEntity.registryAccess());
+        itemEntity.saveWithoutId(data);
+        return data.buildResult().read("Thrower", UUIDUtil.CODEC).orElse(null);
     }
 
     public static String labelFromPath(String path) {
@@ -511,14 +515,14 @@ public class Capsule {
     public static ItemStack createLinkedCapsuleFromReward(String srcStructurePath, ServerPlayer player) {
         if (player == null) return ItemStack.EMPTY;
 
-        CapsuleTemplate srcTemplate = getRewardTemplateIfExists(srcStructurePath, player.getServer());
+        CapsuleTemplate srcTemplate = getRewardTemplateIfExists(srcStructurePath, player.level().getServer());
         if (srcTemplate == null) return ItemStack.EMPTY;
 
         int size = Math.max(srcTemplate.getSize().getX(), Math.max(srcTemplate.getSize().getY(), srcTemplate.getSize().getZ()));
         if (size % 2 == 0)
             size++;
 
-        String destStructureName = StructureSaver.getUniqueName(player.serverLevel(), player.getGameProfile().getName() + "-" + srcStructurePath.replace("/", "_"));
+        String destStructureName = StructureSaver.getUniqueName(player.level(), player.getGameProfile().name() + "-" + srcStructurePath.replace("/", "_"));
         ItemStack capsule = Capsule.newLinkedCapsuleItemStack(
                 destStructureName,
                 CapsuleLootEntry.getRandomColor(),
@@ -534,8 +538,8 @@ public class Capsule {
         StructureSaver.duplicateTemplate(
                 srcData,
                 destStructureName,
-                StructureSaver.getTemplateManager(player.serverLevel().getServer()),
-                player.getServer()
+                StructureSaver.getTemplateManager(player.level().getServer()),
+                player.level().getServer()
         );
         CapsuleItem.setCanRotate(capsule, srcTemplate.canRotate());
         return capsule;
@@ -568,7 +572,7 @@ public class Capsule {
             return false;
         }
 
-        String owner = player != null ? player.getGameProfile().getName() : "CapsuleMod";
+        String owner = player != null ? player.getGameProfile().name() : "CapsuleMod";
         String destStructureName = StructureSaver.getUniqueName(level, owner + "-" + source.replace("/", "_"));
         CapsuleTemplateManager manager = StructureSaver.getTemplateManager(server);
         if (manager == null || !StructureSaver.duplicateTemplate(StructureSaver.getTemplateNBTData(template), destStructureName, manager, server)) {
@@ -612,7 +616,7 @@ public class Capsule {
 
     public static CapsuleTemplate getRewardTemplateIfExists(String structurePath, MinecraftServer server) {
         CapsuleTemplateManager srcTemplatemanager = StructureSaver.getRewardManager(server.getResourceManager());
-        return srcTemplatemanager.getOrCreateTemplate(ResourceLocation.parse(structurePath));
+        return srcTemplatemanager.getOrCreateTemplate(Identifier.parse(structurePath));
     }
 
     public static boolean clearTemplate(String capsuleStructureId, MinecraftServer server) {
@@ -621,7 +625,7 @@ public class Capsule {
             LOGGER.error("getTemplateManager returned null");
             return false;
         }
-        CapsuleTemplate template = templatemanager.getOrCreateTemplate(ResourceLocation.parse(capsuleStructureId));
+        CapsuleTemplate template = templatemanager.getOrCreateTemplate(Identifier.parse(capsuleStructureId));
         if (template == null) return false;
 
         List<StructureTemplate.StructureBlockInfo> blocks = template.getPalette();
@@ -630,7 +634,7 @@ public class Capsule {
         blocks.clear();
         entities.clear();
 
-        return templatemanager.writeToFile(ResourceLocation.parse(capsuleStructureId));
+        return templatemanager.writeToFile(Identifier.parse(capsuleStructureId));
 
     }
 }

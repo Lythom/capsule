@@ -19,27 +19,34 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.logging.LogUtils;
+import com.mojang.serialization.Codec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.item.ItemInput;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.ClickEvent;
-import net.minecraft.network.chat.ClickEvent.Action;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.StringUtil;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -47,6 +54,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
@@ -57,6 +65,7 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.io.File;
+import java.net.URI;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -122,7 +131,7 @@ public class CapsuleCommand {
                             if (!sentUsageURL.contains(ctx.getSource().getPlayerOrException().getUUID())) {
                                 final MutableComponent msg = Component.literal(
                                         "see Capsule commands usages at " + ChatFormatting.UNDERLINE + "https://github.com/Lythom/capsule/wiki/Commands")
-                                        .withStyle(style -> style.withClickEvent(new ClickEvent(Action.OPEN_URL, "https://github.com/Lythom/capsule/wiki/Commands")));
+                                        .withStyle(style -> style.withClickEvent(new ClickEvent.OpenUrl(URI.create("https://github.com/Lythom/capsule/wiki/Commands"))));
                                 ctx.getSource().sendSuccess(() -> msg, false);
                                 sentUsageURL.add(ctx.getSource().getPlayerOrException().getUUID());
                                 count++;
@@ -137,7 +146,7 @@ public class CapsuleCommand {
                         }))
                 // giveEmpty [size] [overpowered]
                 .then(Commands.literal("giveEmpty")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .executes(ctx -> executeGiveEmpty(ctx.getSource().getPlayerOrException(), 3, false))
                         .then(Commands.argument("size", integer(1, CapsuleItem.CAPSULE_MAX_CAPTURE_SIZE))
                                 .executes(ctx -> executeGiveEmpty(ctx.getSource().getPlayerOrException(), getInteger(ctx, "size"), false))
@@ -148,7 +157,7 @@ public class CapsuleCommand {
                 )
                 // giveLinked <rewardTemplateName> [playerName] [withLoyalty]
                 .then(Commands.literal("giveLinked")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("rewardTemplateName", string())
                                 .suggests(SUGGEST_REWARD())
                                 .executes(ctx -> executeGiveLinked(ctx.getSource().getPlayerOrException(), getString(ctx, "rewardTemplateName"), false))
@@ -162,7 +171,7 @@ public class CapsuleCommand {
                 )
                 // giveBlueprint <rewardTemplateName> [playerName]
                 .then(Commands.literal("giveBlueprint")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("rewardTemplateName", string())
                                 .suggests(SUGGEST_REWARD())
                                 .executes(ctx -> executeGiveBlueprint(ctx.getSource().getPlayerOrException(), getString(ctx, "rewardTemplateName")))
@@ -173,17 +182,17 @@ public class CapsuleCommand {
                 )
                 // exportHeldItem
                 .then(Commands.literal("exportHeldItem")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .executes(ctx -> executeExportHeldItem(ctx.getSource().getPlayerOrException()))
                 )
                 // exportSeenBlock
                 .then(Commands.literal("exportSeenBlock")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .executes(ctx -> executeExportSeenBlock(ctx.getSource().getPlayerOrException()))
                 )
                 // fromExistingReward <rewardTemplateName> [playerName]
                 .then(Commands.literal("fromExistingReward")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("rewardTemplateName", string())
                                 .suggests(SUGGEST_REWARD())
                                 .executes(ctx -> executeFromExistingReward(ctx.getSource().getPlayerOrException(), getString(ctx, "rewardTemplateName")))
@@ -194,7 +203,7 @@ public class CapsuleCommand {
                 )
                 // fromStructure <structureTemplateName> [playerName]
                 .then(Commands.literal("fromStructure")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("rewardTemplateName", string())
                                 .suggests(SUGGEST_TEMPLATE())
                                 .executes(ctx -> executeFromStructure(ctx.getSource().getPlayerOrException(), getString(ctx, "rewardTemplateName")))
@@ -205,7 +214,7 @@ public class CapsuleCommand {
                 )
                 // fromHeldCapsule [outputTemplateName]
                 .then(Commands.literal("fromHeldCapsule")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .executes(ctx -> executeFromHeldCapsule(ctx.getSource().getPlayerOrException(), null))
                         .then(Commands.argument("outputTemplateName", string())
                                 .executes(ctx -> executeFromHeldCapsule(ctx.getSource().getPlayerOrException(), getString(ctx, "outputTemplateName")))
@@ -213,7 +222,7 @@ public class CapsuleCommand {
                 )
                 // giveRandomLoot [playerName]
                 .then(Commands.literal("giveRandomLoot")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .executes(ctx -> executeGiveRandomLoot(ctx.getSource().getPlayerOrException()))
                         .then(Commands.argument("target", player())
                                 .executes(ctx -> executeGiveRandomLoot(getPlayer(ctx, "target")))
@@ -221,7 +230,7 @@ public class CapsuleCommand {
                 )
                 // reloadLootList
                 .then(Commands.literal("reloadLootList")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .executes(ctx -> {
                             ResourceManager resourceManager = ctx.getSource().getServer().getResourceManager();
                             Files.populateAndLoadLootList(Config.getCapsuleConfigDir().toFile(), Config.lootTemplatesData, resourceManager);
@@ -230,7 +239,7 @@ public class CapsuleCommand {
                 )
                 // reloadWhitelist
                 .then(Commands.literal("reloadWhitelist")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .executes(ctx -> {
                             ResourceManager resourceManager = ctx.getSource().getServer().getResourceManager();
                             Files.populateAndLoadLootList(Config.getCapsuleConfigDir().toFile(), Config.lootTemplatesData, resourceManager);
@@ -241,14 +250,14 @@ public class CapsuleCommand {
                 )
                 // setAuthor <authorName>
                 .then(Commands.literal("setAuthor")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("authorName", string())
                                 .executes(ctx -> executeSetAuthor(ctx.getSource().getPlayerOrException(), getString(ctx, "authorName")))
                         )
                 )
                 // setBaseColor <color>
                 .then(Commands.literal("setBaseColor")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("color", string())
                                 .suggests(SUGGEST_COLORS())
                                 .executes(ctx -> executeSetBaseColor(ctx.getSource().getPlayerOrException(), getString(ctx, "color")))
@@ -256,7 +265,7 @@ public class CapsuleCommand {
                 )
                 // setMaterialColor <color>
                 .then(Commands.literal("setMaterialColor")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("color", string())
                                 .suggests(SUGGEST_COLORS())
                                 .executes(ctx -> executeSetMaterialColor(ctx.getSource().getPlayerOrException(), getString(ctx, "color")))
@@ -264,12 +273,12 @@ public class CapsuleCommand {
                 )
                 // setMaterialColor <color>
                 .then(Commands.literal("downloadTemplate")
-                        .requires((player) -> player.hasPermission(0))
+                        .requires(Commands.hasPermission(Commands.LEVEL_ALL))
                         .executes(ctx -> executeDownloadTemplate(ctx.getSource().getPlayerOrException()))
                 )
                 // setYOffset yOffset
                 .then(Commands.literal("setYOffset")
-                        .requires((player) -> player.hasPermission(2))
+                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("yOffset", integer())
                                 .executes(ctx -> executeSetYOffset(ctx.getSource().getPlayerOrException(), getInteger(ctx, "yOffset")))
                         )
@@ -308,7 +317,7 @@ public class CapsuleCommand {
         if (player != null && !StringUtil.isNullOrEmpty(templateName)) {
             ItemStack capsule = Capsule.createLinkedCapsuleFromReward(Config.getRewardPathFromName(templateName), player);
             if (withLoyalty) {
-                capsule.enchant(player.serverLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getOrThrow(Enchantments.LOYALTY), 1);
+                capsule.enchant(player.level().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).getOrThrow(Enchantments.LOYALTY), 1);
             }
             if (!capsule.isEmpty()) {
                 giveCapsule(capsule, player);
@@ -324,7 +333,7 @@ public class CapsuleCommand {
         String templateName = rewardTemplateName.replace(".nbt", "").replace(".schematic", "").replace(".schem", "");
         if (player != null && !StringUtil.isNullOrEmpty(templateName)) {
 
-            CapsuleTemplate srcTemplate = Capsule.getRewardTemplateIfExists(Config.getRewardPathFromName(templateName), player.getServer());
+            CapsuleTemplate srcTemplate = Capsule.getRewardTemplateIfExists(Config.getRewardPathFromName(templateName), player.level().getServer());
             if (srcTemplate != null) {
                 int size = Math.max(srcTemplate.getSize().getX(), Math.max(srcTemplate.getSize().getY(), srcTemplate.getSize().getZ()));
                 if (size % 2 == 0)
@@ -343,7 +352,7 @@ public class CapsuleCommand {
 
                 String destTemplate = StructureSaver.createBlueprintTemplate(
                         Config.getRewardPathFromName(templateName), capsule,
-                        player.serverLevel(),
+                        player.level(),
                         player
                 );
                 CapsuleItem.setStructureName(capsule, destTemplate);
@@ -358,7 +367,7 @@ public class CapsuleCommand {
 
     private static int executeGiveRandomLoot(ServerPlayer player) throws CommandSyntaxException {
         if (player != null) {
-            LootParams builder = (new LootParams.Builder(player.serverLevel()))
+            LootParams builder = (new LootParams.Builder(player.level()))
                     .withParameter(LootContextParams.THIS_ENTITY, player).withParameter(LootContextParams.ORIGIN, player.position()).create(LootContextParamSets.COMMAND);
             List<ItemStack> loots = new ArrayList<>();
             CapsuleLootTableHook.capsulePool().build().addRandomItems(loots::add, (new LootContext.Builder(builder)).create(Optional.empty()));
@@ -377,8 +386,8 @@ public class CapsuleCommand {
     private static int executeFromExistingReward(ServerPlayer player, String templateName) throws CommandSyntaxException {
         if (player != null && !StringUtil.isNullOrEmpty(templateName) && player.level() instanceof ServerLevel) {
             String structurePath = Config.getRewardPathFromName(templateName);
-            CapsuleTemplateManager templatemanager = StructureSaver.getRewardManager(player.getServer().getResourceManager());
-            CapsuleTemplate template = templatemanager.getOrCreateTemplate(ResourceLocation.parse(structurePath));
+            CapsuleTemplateManager templatemanager = StructureSaver.getRewardManager(player.level().getServer().getResourceManager());
+            CapsuleTemplate template = templatemanager.getOrCreateTemplate(Identifier.parse(structurePath));
             if (template != null) {
                 int size = Math.max(template.getSize().getX(), Math.max(template.getSize().getY(), template.getSize().getZ()));
                 if (size % 2 == 0)
@@ -409,17 +418,17 @@ public class CapsuleCommand {
             String author = null;
 
             // template
-            StructureTemplateManager templatemanager = player.serverLevel().getStructureManager();
+            StructureTemplateManager templatemanager = player.level().getStructureManager();
             String path = templateName.endsWith(".nbt") ? templateName.replace(".nbt", "") : templateName;
-            Optional<StructureTemplate> templateO = templatemanager.get(ResourceLocation.parse(path));
+            Optional<StructureTemplate> templateO = templatemanager.get(Identifier.parse(path));
             if (templateO.isPresent()) {
                 StructureTemplate template = templateO.get();
                 size = Math.max(template.getSize().getX(), Math.max(template.getSize().getY(), template.getSize().getZ()));
                 author = template.getAuthor();
                 template.save(data);
             } else {
-                CapsuleTemplateManager capsuletemplatemanager = StructureSaver.getTemplateManager(player.serverLevel().getServer());
-                CapsuleTemplate ctemplate = capsuletemplatemanager.getOrCreateTemplate(ResourceLocation.parse(path));
+                CapsuleTemplateManager capsuletemplatemanager = StructureSaver.getTemplateManager(player.level().getServer());
+                CapsuleTemplate ctemplate = capsuletemplatemanager.getOrCreateTemplate(Identifier.parse(path));
                 size = Math.max(ctemplate.getSize().getX(), Math.max(ctemplate.getSize().getY(), ctemplate.getSize().getZ()));
                 author = ctemplate.getAuthor();
                 ctemplate.save(data);
@@ -429,8 +438,8 @@ public class CapsuleCommand {
                 if (size % 2 == 0)
                     size++;
                 // create a destination template
-                ResourceLocation destinationLocation = ResourceLocation.parse(Config.rewardTemplatesPath + "/" + path);
-                CapsuleTemplateManager destManager = StructureSaver.getRewardManager(player.getServer().getResourceManager());
+                Identifier destinationLocation = Identifier.parse(Config.rewardTemplatesPath + "/" + path);
+                CapsuleTemplateManager destManager = StructureSaver.getRewardManager(player.level().getServer().getResourceManager());
                 CapsuleTemplate destTemplate = destManager.getOrCreateTemplate(destinationLocation);
                 // write template from source data
                 destTemplate.load(data, destinationLocation.toString());
@@ -461,7 +470,7 @@ public class CapsuleCommand {
                 String outputName;
                 if (StringUtil.isNullOrEmpty(templateName)) {
                     CompoundTag tag = NBTHelper.getTag(heldItem);
-                    outputName = tag != null ? tag.getString("label") : "";
+                    outputName = tag != null ? tag.getStringOr("label", "") : "";
                 } else {
                     outputName = templateName;
                 }
@@ -475,8 +484,8 @@ public class CapsuleCommand {
                 boolean created = StructureSaver.copyFromCapsuleTemplate(
                         heldItem,
                         destinationTemplateLocation,
-                        StructureSaver.getRewardManager(player.getServer().getResourceManager()),
-                        player.serverLevel(),
+                        StructureSaver.getRewardManager(player.level().getServer().getResourceManager()),
+                        player.level(),
                         false,
                         null
                 );
@@ -556,23 +565,23 @@ public class CapsuleCommand {
                 if (!StringUtil.isNullOrEmpty(authorName)) {
                     // set a new author
                     NBTHelper.updateTag(heldItem, tag -> tag.putString("author", authorName));
-                    Pair<CapsuleTemplateManager, CapsuleTemplate> templatepair = StructureSaver.getTemplate(heldItem, player.serverLevel());
+                    Pair<CapsuleTemplateManager, CapsuleTemplate> templatepair = StructureSaver.getTemplate(heldItem, player.level());
                     CapsuleTemplate template = templatepair.getRight();
                     CapsuleTemplateManager templatemanager = templatepair.getLeft();
                     if (template != null && templatemanager != null) {
                         template.setAuthor(authorName);
-                        templatemanager.writeToFile(ResourceLocation.parse(CapsuleItem.getStructureName(heldItem)));
+                        templatemanager.writeToFile(Identifier.parse(CapsuleItem.getStructureName(heldItem)));
                     }
 
                 } else {
                     // called with one parameter = remove author information
                     NBTHelper.updateTag(heldItem, tag -> tag.remove("author"));
-                    Pair<CapsuleTemplateManager, CapsuleTemplate> templatepair = StructureSaver.getTemplate(heldItem, player.serverLevel());
+                    Pair<CapsuleTemplateManager, CapsuleTemplate> templatepair = StructureSaver.getTemplate(heldItem, player.level());
                     CapsuleTemplate template = templatepair.getRight();
                     CapsuleTemplateManager templatemanager = templatepair.getLeft();
                     if (template != null && templatemanager != null) {
                         template.setAuthor("?");
-                        templatemanager.writeToFile(ResourceLocation.parse(CapsuleItem.getStructureName(heldItem)));
+                        templatemanager.writeToFile(Identifier.parse(CapsuleItem.getStructureName(heldItem)));
                     }
                 }
                 return 1;
@@ -583,22 +592,31 @@ public class CapsuleCommand {
 
     private static int executeExportSeenBlock(ServerPlayer player) {
         if (player != null) {
-            if (player.getServer() != null && !player.getServer().isDedicatedServer()) {
-                BlockHitResult rtc = Spacial.clientRayTracePreview(player, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false), 50);
+            if (!player.level().getServer().isDedicatedServer()) {
+                BlockHitResult rtc = Spacial.clientRayTracePreview(player, Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false), 50);
 
                 if (rtc.getType() == HitResult.Type.BLOCK) {
 
                     BlockPos position = rtc.getBlockPos();
-                    BlockState state = player.serverLevel().getBlockState(position);
-                    BlockEntity blockEntity = player.serverLevel().getBlockEntity(position);
+                    BlockState state = player.level().getBlockState(position);
+                    BlockEntity blockEntity = player.level().getBlockEntity(position);
 
                     ItemStack stack = new ItemStack(state.getBlock());
-                    if (blockEntity != null) blockEntity.saveToItem(stack, player.registryAccess());
+                    if (blockEntity != null) {
+                        // what BlockEntity#saveToItem did, as vanilla's pick block with data does now
+                        try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(blockEntity.problemPath(), LogUtils.getLogger())) {
+                            TagValueOutput output = TagValueOutput.createWithContext(reporter, player.registryAccess());
+                            blockEntity.saveCustomOnly(output);
+                            blockEntity.removeComponentsFromTag(output);
+                            BlockItem.setBlockEntityData(stack, blockEntity.getType(), output);
+                            stack.applyComponents(blockEntity.collectComponents());
+                        }
+                    }
                     String command = giveCommand(stack, player.registryAccess());
                     MutableComponent msg = Component.literal(command);
                     player.sendSystemMessage(msg.withStyle(style -> style
-                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Click to copy to clipboard")))
-                            .withClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, command))
+                            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Click to copy to clipboard")))
+                            .withClickEvent(new ClickEvent.CopyToClipboard(command))
                     ));
                     return 1;
                 }
@@ -611,9 +629,25 @@ public class CapsuleCommand {
 
     /**
      * The /give command of an item, its components in the 1.20.5 syntax.
+     * ItemInput#serialize was removed in 26.1: this writes what it wrote, "id[key=snbt,!removed_key]".
      */
     private static String giveCommand(ItemStack stack, HolderLookup.Provider registries) {
-        return "/give @p " + new ItemInput(stack.getItemHolder(), stack.getComponentsPatch()).serialize(registries);
+        StringBuilder command = new StringBuilder("/give @p ").append(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        RegistryOps<Tag> ops = registries.createSerializationContext(NbtOps.INSTANCE);
+        StringJoiner components = new StringJoiner(",", "[", "]").setEmptyValue("");
+        for (Map.Entry<DataComponentType<?>, Optional<?>> entry : stack.getComponentsPatch().entrySet()) {
+            Identifier key = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(entry.getKey());
+            if (key == null) continue;
+            if (entry.getValue().isEmpty()) {
+                components.add("!" + key);
+                continue;
+            }
+            @SuppressWarnings("unchecked")
+            Codec<Object> codec = (Codec<Object>) entry.getKey().codec();
+            if (codec == null) continue; // transient component, not written to items
+            codec.encodeStart(ops, entry.getValue().get()).result().ifPresent(tag -> components.add(key + "=" + tag));
+        }
+        return command.append(components).toString();
     }
 
     private static int executeExportHeldItem(ServerPlayer player) {
@@ -623,8 +657,8 @@ public class CapsuleCommand {
                 String command = giveCommand(heldItem, player.registryAccess());
                 MutableComponent msg = Component.literal(command);
                 player.sendSystemMessage(msg.withStyle(style -> style
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal("Copy/Paste from client log (click to open)")))
-                        .withClickEvent(new ClickEvent(Action.OPEN_FILE, "logs/latest.log"))
+                        .withHoverEvent(new HoverEvent.ShowText(Component.literal("Copy/Paste from client log (click to open)")))
+                        .withClickEvent(new ClickEvent.OpenFile("logs/latest.log"))
                 ));
                 return 1;
             }

@@ -14,6 +14,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Blocks;
@@ -23,16 +25,21 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.crafting.CompoundIngredient;
+import net.neoforged.neoforge.common.crafting.DataComponentIngredient;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.level.BlockEvent;
-import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.item.ItemUtil;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 import javax.annotation.Nullable;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -79,7 +86,13 @@ public class NeoForgePlatform implements Platform {
 
     @Override
     public ItemStack getCraftingRemainingItem(ItemStack stack) {
-        return CommonHooks.getCraftingRemainingItem(stack);
+        ItemStackTemplate remainder = stack.getCraftingRemainder();
+        return remainder == null ? ItemStack.EMPTY : remainder.create();
+    }
+
+    @Override
+    public Ingredient componentsIngredient(ItemStack... stacks) {
+        return CompoundIngredient.of(Arrays.stream(stacks).map(stack -> DataComponentIngredient.of(false, stack)).toArray(Ingredient[]::new));
     }
 
     @Override
@@ -96,7 +109,7 @@ public class NeoForgePlatform implements Platform {
     @Override
     @Nullable
     public ItemSource getItemSource(Level level, BlockPos pos) {
-        IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+        ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, pos, null);
         return handler == null ? null : new ItemHandlerSource(handler);
     }
 
@@ -110,25 +123,39 @@ public class NeoForgePlatform implements Platform {
         return player.getPersistentData();
     }
 
-    private record ItemHandlerSource(IItemHandler handler) implements ItemSource {
+    /**
+     * The slots of a block's item resource handler (NeoForge's transfer API, which replaced IItemHandler), each change
+     * in a transaction of its own.
+     */
+    private record ItemHandlerSource(ResourceHandler<ItemResource> handler) implements ItemSource {
         @Override
         public int size() {
-            return handler.getSlots();
+            return handler.size();
         }
 
         @Override
         public ItemStack getItem(int slot) {
-            return handler.getStackInSlot(slot);
+            return ItemUtil.getStack(handler, slot);
         }
 
         @Override
         public ItemStack extract(int slot, int count) {
-            return handler.extractItem(slot, count, false);
+            ItemResource resource = handler.getResource(slot);
+            if (resource.isEmpty() || count <= 0) return ItemStack.EMPTY;
+            try (Transaction transaction = Transaction.openRoot()) {
+                int extracted = handler.extract(slot, resource, count, transaction);
+                transaction.commit();
+                return extracted <= 0 ? ItemStack.EMPTY : resource.toStack(extracted);
+            }
         }
 
         @Override
         public void insert(int slot, ItemStack stack) {
-            handler.insertItem(slot, stack, false);
+            if (stack.isEmpty()) return;
+            try (Transaction transaction = Transaction.openRoot()) {
+                handler.insert(slot, ItemResource.of(stack), stack.getCount(), transaction);
+                transaction.commit();
+            }
         }
     }
 }
