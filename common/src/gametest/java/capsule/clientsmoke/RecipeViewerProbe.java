@@ -23,6 +23,17 @@ interface RecipeViewerProbe {
 
     long capsuleInformationPages();
 
+    /**
+     * True if the item list of the viewer has this stack, with its components.
+     */
+    boolean lists(ItemStack stack);
+
+    /**
+     * Called on the title screen, before the world is created.
+     */
+    default void beforeWorld() {
+    }
+
     void showRecipes(ItemStack output);
 
     /**

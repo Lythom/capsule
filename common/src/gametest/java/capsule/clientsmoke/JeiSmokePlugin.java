@@ -54,6 +54,12 @@ public class JeiSmokePlugin implements IModPlugin, RecipeViewerProbe {
     }
 
     @Override
+    public boolean lists(ItemStack stack) {
+        return runtime.getIngredientManager().getAllIngredients(VanillaTypes.ITEM_STACK).stream()
+                .anyMatch(listed -> ItemStack.isSameItemSameComponents(listed, stack));
+    }
+
+    @Override
     public void showRecipes(ItemStack output) {
         runtime.getRecipesGui().show(focus(output));
     }
