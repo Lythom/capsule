@@ -316,10 +316,19 @@ scripts/client-smoke.sh fabric
   - every capsule slot of the inventory screenshots differs from the empty slot background;
   - the log has no warning of a `capsule.*` logger, no missing model, texture or blockstate of the `capsule` namespace
     and no exception thrown through capsule code (a log4j appender installed before the models load);
-  - the recipe viewer (JEI or REI, through `RecipeViewerProbe`, once it has loaded its plugins) lists crafting
-    recipes and information pages of capsules, a recipe for every capsule tier, and every recipe Capsule adds for the
-    viewers (`RecipeViewerContent`: upgrades, clear, recovery, blueprints, prefab blueprints from the templates of
-    `config/capsule/prefabs`, blueprint change); `SKIP recipe viewers` when none is installed;
+  - the recipe viewer (JEI or REI, through `RecipeViewerProbe`) lists crafting recipes and information pages of
+    capsules, a recipe for every capsule tier, and every recipe Capsule adds for the viewers (`RecipeViewerContent`:
+    upgrades, clear, recovery, blueprints, prefab blueprints from the templates of `config/capsule/prefabs`, blueprint
+    change), and every capsule tier in its item list; `SKIP recipe viewers` when none is installed. The run forces
+    the unfavourable order of a first join: the client reads the recipes 5 seconds after they arrive
+    (`CapsuleItems.clientRecipesReader`), after the viewer loaded (JEI starts and REI reloads when they arrive), and
+    REI reloads on the client thread (its `registerRecipesInAnotherThread` off), which it then always ends before.
+    The checks run right after the world loaded, a second after the client read the recipes, on what the viewer
+    shows from its first load (JEI: `JEI did not load again`), as a later load would hide what it missed. JEI and
+    REI 26.x load on NeoForge after Capsule read the recipes when they come in time (JEI at the lowest priority of
+    `RecipesReceivedEvent`), but this run does not rely on it. Capsule adds what the viewer is missing then (log: `JEI started before the client read the
+    capsule recipes, adding the capsules to it`, `REI loaded before the client read the capsule recipes, adding the
+    capsules to it`);
   - the deployed chest keeps its 5 diamonds, the blueprint preview has as many blocks as the blueprint, the modded
     blocks deploy;
   - the capture animation draws frames with `captureAnimation` on and none with it off;

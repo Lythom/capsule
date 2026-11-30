@@ -23,6 +23,24 @@ interface RecipeViewerProbe {
 
     long capsuleInformationPages();
 
+    /**
+     * True if the item list of the viewer has this stack, with its components.
+     */
+    boolean lists(ItemStack stack);
+
+    /**
+     * How many times the viewer has loaded its plugins, when it tells: 0 otherwise.
+     */
+    default int loads() {
+        return 0;
+    }
+
+    /**
+     * Called on the title screen, before the world is created.
+     */
+    default void beforeWorld() {
+    }
+
     void showRecipes(ItemStack output);
 
     /**
