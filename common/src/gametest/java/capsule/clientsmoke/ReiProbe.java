@@ -1,7 +1,9 @@
 package capsule.clientsmoke;
 
 import me.shedaniel.rei.api.client.REIRuntime;
+import me.shedaniel.rei.api.client.config.ConfigObject;
 import me.shedaniel.rei.api.client.registry.display.DisplayRegistry;
+import me.shedaniel.rei.api.client.registry.entry.EntryRegistry;
 import me.shedaniel.rei.api.client.view.ViewSearchBuilder;
 import me.shedaniel.rei.api.common.entry.EntryIngredient;
 import me.shedaniel.rei.api.common.entry.EntryStack;
@@ -23,7 +25,7 @@ class ReiProbe implements RecipeViewerProbe {
 
     @Override
     public boolean ready() {
-        return !PluginManager.areAnyReloading() && capsuleInformationPages() > 0;
+        return !PluginManager.areAnyReloading() && EntryRegistry.getInstance().size() > 0;
     }
 
     @Override
@@ -39,6 +41,31 @@ class ReiProbe implements RecipeViewerProbe {
         return DisplayRegistry.getInstance().get(BuiltinPlugin.INFO).stream()
                 .filter(page -> anyEntry(page.getInputEntries(), entry -> entry.getValue() instanceof ItemStack stack && RecipeViewerProbe.isCapsule(stack)))
                 .count();
+    }
+
+    @Override
+    public boolean lists(ItemStack stack) {
+        return EntryRegistry.getInstance().getEntryStacks()
+                .anyMatch(entry -> entry.getValue() instanceof ItemStack listed && ItemStack.isSameItemSameComponents(listed, stack));
+    }
+
+    /**
+     * Makes REI reload its plugins on the client thread, as with "Register recipes in another thread" off: REI then
+     * always lists the items before the client reads the recipes (the capsules of the creative tab come from them),
+     * and its recipes once it has read them. In another thread, the reload usually starts later, which hides the order.
+     */
+    @Override
+    public void beforeWorld() {
+        try {
+            Object miscellaneous = field(field(ConfigObject.getInstance(), "advanced"), "miscellaneous");
+            miscellaneous.getClass().getField("registerRecipesInAnotherThread").setBoolean(miscellaneous, false);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("REI's config has no registerRecipesInAnotherThread", e);
+        }
+    }
+
+    private static Object field(Object owner, String name) throws ReflectiveOperationException {
+        return owner.getClass().getField(name).get(owner);
     }
 
     @Override

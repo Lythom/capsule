@@ -36,6 +36,7 @@
 - Fix blocks without item (potted plants...) being free in blueprints (#56)
 - Fix capsules never appearing in dungeon loot on 1.21.1
 - Fix the addon capsule recipes (tin, lead, silver...) showing without their ingot
+- Fix REI listing no capsule tier, only the bare capsule item and the capture base: REI lists the items when the recipes arrive, before Capsule reads them. It happened on the first join after starting the game when REI reloads on the client thread (REI option `registerRecipesInAnotherThread` off), on NeoForge without the capsule recipes and information pages either, and could happen otherwise in large modpacks
 - Fix a new capture base ignoring its first redstone signal
 - Fix template files with uppercase letters or spaces disconnecting players on login, and `.nbt` names being cut
 - Fix invalid ids in the `excludedBlocks` config crashing the game, and block tags in it being ignored

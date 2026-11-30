@@ -36,6 +36,11 @@ class EmiProbe implements RecipeViewerProbe {
     }
 
     @Override
+    public boolean lists(ItemStack stack) {
+        return EmiApi.getIndexStacks().stream().anyMatch(listed -> ItemStack.isSameItemSameComponents(listed.getItemStack(), stack));
+    }
+
+    @Override
     public void showRecipes(ItemStack output) {
         EmiApi.displayRecipes(EmiStack.of(output));
     }

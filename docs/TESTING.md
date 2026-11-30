@@ -253,7 +253,10 @@ scripts/client-smoke.sh fabric
   - the recipe viewer (JEI, REI or EMI, through `RecipeViewerProbe`, once it has loaded its plugins) lists crafting
     recipes and information pages of capsules, a recipe for every capsule tier, and every recipe Capsule adds for the
     viewers (`RecipeViewerContent`: upgrades, clear, recovery, blueprints, prefab blueprints from the templates of
-    `config/capsule/prefabs`, blueprint change); `SKIP recipe viewers` when none is installed;
+    `config/capsule/prefabs`, blueprint change), and every capsule tier in its item list; `SKIP recipe viewers` when
+    none is installed. REI reloads on the client thread in this run (its `registerRecipesInAnotherThread` off): it
+    then always lists the items before the client reads the recipes, and its recipes once it has read them, the order
+    a reload in another thread usually hides;
   - the deployed chest keeps its 5 diamonds, the blueprint preview has as many blocks as the blueprint, the modded
     blocks deploy;
   - the capture animation draws frames with `captureAnimation` on and none with it off;

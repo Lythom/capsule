@@ -11,6 +11,7 @@ import capsule.items.CapsuleItems;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.config.ModConfig;
@@ -48,7 +49,9 @@ public class CapsuleNeoForgeClient {
                 event.registerBlockEntityRenderer(CapsuleBlocks.MARKER_TE.get(), CaptureBER::new));
 
         IEventBus bus = NeoForge.EVENT_BUS;
-        bus.addListener((RecipesUpdatedEvent event) -> CapsuleItems.registerRecipesClient(event.getRecipeManager()));
+        // before the other listeners: REI (through Architectury, high priority) registers the capsule recipes, and the
+        // capsules missing from its item list, from these lists
+        bus.addListener(EventPriority.HIGHEST, (RecipesUpdatedEvent event) -> CapsuleItems.registerRecipesClient(event.getRecipeManager()));
         bus.addListener((RenderLevelStageEvent event) -> {
             if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
                 CapsulePreviewHandler.onLevelRenderLast(event.getLevelRenderer(), event.getPoseStack(), event.getPartialTick().getGameTimeDeltaPartialTick(true));

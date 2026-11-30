@@ -136,7 +136,8 @@ public class ClientSmokeTest {
                 && (mc().screen instanceof TitleScreen || mc().screen instanceof AccessibilityOnboardingScreen));
         Showcase showcase = Showcase.ENABLED ? new Showcase(this, scenario) : null;
         if (showcase != null) showcase.titleScreens();
-        scenario.run("create a flat creative world", this::createWorld)
+        scenario.run("prepare the recipe viewers", () -> RecipeViewerProbe.installed().forEach(RecipeViewerProbe::beforeWorld))
+                .run("create a flat creative world", this::createWorld)
                 .await("world loaded", 20 * 300, () -> mc().level != null && mc().player != null && mc().screen == null);
 
         if (showcase != null) {
@@ -252,6 +253,12 @@ public class ClientSmokeTest {
                             .toList();
                     scenario.check(name + " shows a recipe for every capsule tier", tiersWithoutRecipe.isEmpty(),
                             CapsuleItems.capsuleList.size() + " tiers, without recipe: " + tiersWithoutRecipe);
+                    List<String> tiersNotListed = CapsuleItems.capsuleList.keySet().stream()
+                            .filter(tier -> !viewer.lists(tier))
+                            .map(tier -> CapsuleItem.getSize(tier) + "/" + Integer.toHexString(CapsuleItem.getMaterialColor(tier)))
+                            .toList();
+                    scenario.check(name + " lists every capsule tier", tiersNotListed.isEmpty(),
+                            CapsuleItems.capsuleList.size() + " tiers, not in the item list: " + tiersNotListed);
                     List<RecipeHolder<CraftingRecipe>> special = RecipeViewerContent.craftingRecipes();
                     List<String> specialWithoutRecipe = special.stream()
                             .filter(recipe -> viewer.craftingRecipes(recipe.value().getResultItem(mc().level.registryAccess())) == 0)
