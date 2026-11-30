@@ -19,6 +19,7 @@ import java.util.List;
 @JeiPlugin
 public class JeiSmokePlugin implements IModPlugin, RecipeViewerProbe {
     private static IJeiRuntime runtime;
+    private static int loads;
 
     @Override
     public Identifier getPluginUid() {
@@ -28,6 +29,12 @@ public class JeiSmokePlugin implements IModPlugin, RecipeViewerProbe {
     @Override
     public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
         runtime = jeiRuntime;
+        loads++;
+    }
+
+    @Override
+    public int loads() {
+        return loads;
     }
 
     @Override
@@ -51,6 +58,12 @@ public class JeiSmokePlugin implements IModPlugin, RecipeViewerProbe {
                 .filter(page -> page.getIngredients().stream()
                         .anyMatch(i -> i.getItemStack().map(RecipeViewerProbe::isCapsule).orElse(false)))
                 .count();
+    }
+
+    @Override
+    public boolean lists(ItemStack stack) {
+        return runtime.getIngredientManager().getAllIngredients(VanillaTypes.ITEM_STACK).stream()
+                .anyMatch(listed -> ItemStack.isSameItemSameComponents(listed, stack));
     }
 
     @Override
